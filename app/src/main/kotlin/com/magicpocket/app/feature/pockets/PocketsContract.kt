@@ -1,0 +1,80 @@
+package com.magicpocket.app.feature.pockets
+
+import androidx.compose.runtime.Immutable
+import com.magicpocket.app.ui.components.UiText
+import com.magicpocket.domain.model.Pocket
+import com.magicpocket.domain.model.PocketKind
+import com.magicpocket.domain.model.PocketWithBalance
+import com.magicpocket.domain.model.Transaction
+
+@Immutable
+data class PocketsUiState(
+    val activePockets: List<PocketWithBalance> = emptyList(),
+    val archivedPockets: List<PocketWithBalance> = emptyList(),
+    val hasTransactionsByPocketId: Map<Long, Boolean> = emptyMap(),
+    val showEditorDialog: Boolean = false,
+    val editingPocket: Pocket? = null,
+    val adjustingPocket: PocketWithBalance? = null,
+)
+
+sealed interface PocketsEvent {
+    data object OpenAddDialog : PocketsEvent
+
+    data class OpenEditDialog(
+        val pocket: Pocket,
+    ) : PocketsEvent
+
+    data object CloseEditorDialog : PocketsEvent
+
+    data class SavePocket(
+        val name: String,
+        val kind: PocketKind,
+        val initialBalanceVnd: Long,
+    ) : PocketsEvent
+
+    data class MovePocketUp(
+        val pocketId: Long,
+    ) : PocketsEvent
+
+    data class MovePocketDown(
+        val pocketId: Long,
+    ) : PocketsEvent
+
+    data class ArchivePocket(
+        val pocketId: Long,
+    ) : PocketsEvent
+
+    data class UnarchivePocket(
+        val pocket: Pocket,
+    ) : PocketsEvent
+
+    data class DeletePocket(
+        val pocketId: Long,
+    ) : PocketsEvent
+
+    data class OpenAdjustDialog(
+        val item: PocketWithBalance,
+    ) : PocketsEvent
+
+    data object CloseAdjustDialog : PocketsEvent
+
+    data class ConfirmAdjustBalance(
+        val pocketId: Long,
+        val actualBalanceVnd: Long,
+        val note: String?,
+    ) : PocketsEvent
+
+    data class UndoAdjustBalance(
+        val adjustmentTransaction: Transaction,
+    ) : PocketsEvent
+}
+
+sealed interface PocketsEffect {
+    data class ShowMessage(
+        val message: UiText,
+    ) : PocketsEffect
+
+    data class ShowAdjustmentUndoSnackbar(
+        val transaction: Transaction,
+    ) : PocketsEffect
+}

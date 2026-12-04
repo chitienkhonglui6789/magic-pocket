@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutId="static_add_expense"
+        android:shortcutLongLabel="@string/shortcut_add_expense_long"
+        android:shortcutShortLabel="@string/shortcut_add_expense_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="magicpocket://add?type=expense"
+            android:targetClass="com.magicpocket.app.MainActivity"
+            android:targetPackage="com.magicpocket.app.debug" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_income"
+        android:shortcutId="static_add_income"
+        android:shortcutLongLabel="@string/shortcut_add_income_long"
+        android:shortcutShortLabel="@string/shortcut_add_income_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="magicpocket://add?type=income"
+            android:targetClass="com.magicpocket.app.MainActivity"
+            android:targetPackage="com.magicpocket.app.debug" />
+    </shortcut>
+</shortcuts>

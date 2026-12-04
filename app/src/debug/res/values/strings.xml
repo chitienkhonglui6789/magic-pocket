@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dogfood_title">Thống kê Dogfood (Debug)</string>
+    <string name="dogfood_local_only_notice">Chỉ có trong bản Debug và lưu hoàn toàn cục bộ trên máy (mục 16.1).</string>
+    <string name="dogfood_section_habits">Nhịp ghi chép</string>
+    <string name="dogfood_section_friction">Độ mượt &amp; Sai sót</string>
+    <string name="dogfood_section_sources">Nguồn ghi khoản mới</string>
+    <string name="dogfood_metric_recorded_days">Số ngày đã ghi</string>
+    <string name="dogfood_metric_txns_per_day">Trung bình khoản / ngày</string>
+    <string name="dogfood_metric_uncategorized">Tỷ lệ chưa phân loại</string>
+    <string name="dogfood_metric_edited_1m">Sửa trong 1 phút sau lưu</string>
+    <string name="dogfood_metric_undo_count">Số lần Hoàn tác</string>
+    <string name="dogfood_metric_open_to_save">Thời gian mở → lưu</string>
+    <string name="dogfood_source_app">Mở app trực tiếp</string>
+    <string name="dogfood_source_widget">Widget màn hình chính</string>
+    <string name="dogfood_source_shortcut">App Shortcut</string>
+    <string name="dogfood_source_tile">Quick Settings Tile</string>
+    <string name="dogfood_source_reminder">Thông báo nhắc</string>
+    <string name="dogfood_value_recorded_days">%1$d/%2$d ngày (%3$d%%)</string>
+    <string name="dogfood_value_ratio_format">%1$d%% (%2$d/%3$d)</string>
+    <string name="dogfood_value_latency_format">TV: %1$s · TB: %2$s</string>
+    <string name="dogfood_no_samples">Chưa có mẫu</string>
+    <string name="dogfood_reset_btn">Đặt lại bộ đếm cục bộ</string>
+</resources>
