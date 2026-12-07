@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.magicpocket.app.R
+import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.domain.model.PocketWithBalance
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -45,7 +46,11 @@ fun PocketSheet(
     onManagePockets: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val semanticColors = LocalSemanticColors.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier =
                 Modifier
@@ -73,7 +78,10 @@ fun PocketSheet(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        Text(text = stringResource(R.string.pocket_manage_action))
+                        Text(
+                            text = stringResource(R.string.pocket_manage_action),
+                            color = semanticColors.accentBlue,
+                        )
                     }
                 }
             }
@@ -87,7 +95,10 @@ fun PocketSheet(
                 )
             }
 
-            HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 4.dp),
+                color = semanticColors.hairlineBorder,
+            )
 
             if (pockets.isEmpty()) {
                 EmptyState(
@@ -110,11 +121,11 @@ fun PocketSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                painter = painterResource(CategoryIcons.drawableForPocket(item.pocket.kind)),
+                                painter = painterResource(PocketIcons.drawableForPocket(item.pocket.kind)),
                                 contentDescription = null,
                                 tint =
                                     if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
+                                        semanticColors.accentBlue
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
@@ -135,7 +146,7 @@ fun PocketSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = stringResource(CategoryIcons.labelForPocketKind(item.pocket.kind)),
+                                        text = stringResource(PocketIcons.labelForPocketKind(item.pocket.kind)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -157,8 +168,8 @@ fun PocketSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(
                                     painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = stringResource(R.string.cd_category_selected),
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    contentDescription = stringResource(R.string.cd_pocket_selected),
+                                    tint = semanticColors.accentBlue,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }

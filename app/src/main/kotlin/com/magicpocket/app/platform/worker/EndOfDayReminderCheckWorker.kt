@@ -23,12 +23,11 @@ class EndOfDayReminderCheckWorker(
         if (notifiedDay != null && notifiedDay < todayEpochDay) {
             val (dayStart, dayEnd) = TimeBounds.dayRangeMillis(notifiedDay, zoneId)
             val hasTxns = container.transactionRepository.getPeriodTransactions(dayStart, dayEnd).isNotEmpty()
-            val hasMark = container.dayMarkRepository.get(notifiedDay) != null
             val transition =
                 ReminderPolicy.onEndOfDayUnanswered(
                     state = prefs.reminderState,
                     notifiedEpochDay = notifiedDay,
-                    hasRecordedOnDay = hasTxns || hasMark,
+                    hasRecordedOnDay = hasTxns,
                 )
             container.preferencesRepository.update { current ->
                 current.copy(

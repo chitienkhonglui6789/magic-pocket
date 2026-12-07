@@ -121,17 +121,6 @@ fun DebugDogfoodScreen(
                                 label = stringResource(R.string.dogfood_metric_txns_per_day),
                                 value = data.averageTxnsPerDay,
                             )
-                            HorizontalDivider()
-                            MetricRow(
-                                label = stringResource(R.string.dogfood_metric_uncategorized),
-                                value =
-                                    stringResource(
-                                        R.string.dogfood_value_ratio_format,
-                                        data.uncategorizedPercent,
-                                        data.uncategorizedCount,
-                                        data.totalCategorizableCount,
-                                    ),
-                            )
                         }
                     }
                 }

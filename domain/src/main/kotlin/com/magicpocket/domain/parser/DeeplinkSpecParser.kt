@@ -12,19 +12,13 @@ sealed interface DeeplinkDestination {
         val prefill: AddPrefillSpec,
     ) : DeeplinkDestination
 
-    data object Overview : DeeplinkDestination
-
-    data object Recap : DeeplinkDestination
-
-    data object Categorize : DeeplinkDestination
+    data object Pockets : DeeplinkDestination
 }
 
 data class AddPrefillSpec(
-    val type: TransactionType = TransactionType.EXPENSE,
+    val type: TransactionType? = null,
     val amount: Money? = null,
-    val categoryId: Long? = null,
     val pocketId: Long? = null,
-    val toPocketId: Long? = null,
     val date: LocalDate,
     val note: String? = null,
 )
@@ -36,23 +30,13 @@ object DeeplinkSpecParser {
         rawUri: String,
         today: LocalDate,
         validPocketIds: Set<Long>,
-        validExpenseCategoryIds: Set<Long>,
-        validIncomeCategoryIds: Set<Long>,
     ): DeeplinkDestination? {
         val uri = runCatching { URI(rawUri.trim()) }.getOrNull() ?: return null
         if (!uri.scheme.equals(DEEPLINK_SCHEME, ignoreCase = true)) return null
 
         return when (uri.host?.lowercase()) {
-            "overview" -> {
-                DeeplinkDestination.Overview
-            }
-
-            "recap" -> {
-                DeeplinkDestination.Recap
-            }
-
-            "categorize" -> {
-                DeeplinkDestination.Categorize
+            "pockets" -> {
+                DeeplinkDestination.Pockets
             }
 
             "add" -> {
@@ -61,8 +45,6 @@ object DeeplinkSpecParser {
                         rawQuery = uri.rawQuery,
                         today = today,
                         validPocketIds = validPocketIds,
-                        validExpenseCategoryIds = validExpenseCategoryIds,
-                        validIncomeCategoryIds = validIncomeCategoryIds,
                     ),
                 )
             }
@@ -77,15 +59,15 @@ object DeeplinkSpecParser {
         rawQuery: String?,
         today: LocalDate,
         validPocketIds: Set<Long>,
-        validExpenseCategoryIds: Set<Long>,
-        validIncomeCategoryIds: Set<Long>,
     ): AddPrefillSpec {
         val params = parseQueryParams(rawQuery)
 
+        val rawType = params["type"]?.trim()
         val type =
-            when (params["type"]?.lowercase()) {
-                "income" -> TransactionType.INCOME
-                "transfer" -> TransactionType.TRANSFER
+            when {
+                rawType.isNullOrEmpty() -> null
+                rawType.equals("income", ignoreCase = true) -> TransactionType.INCOME
+                rawType.equals("expense", ignoreCase = true) -> TransactionType.EXPENSE
                 else -> TransactionType.EXPENSE
             }
 
@@ -100,22 +82,6 @@ object DeeplinkSpecParser {
                 ?.toLongOrNull()
                 ?.takeIf { it in validPocketIds }
 
-        val toPocketId =
-            if (type == TransactionType.TRANSFER) {
-                params["to"]
-                    ?.toLongOrNull()
-                    ?.takeIf { it in validPocketIds && it != pocketId }
-            } else {
-                null
-            }
-
-        val categoryId =
-            when (type) {
-                TransactionType.EXPENSE -> params["category"]?.toLongOrNull()?.takeIf { it in validExpenseCategoryIds }
-                TransactionType.INCOME -> params["category"]?.toLongOrNull()?.takeIf { it in validIncomeCategoryIds }
-                TransactionType.TRANSFER, TransactionType.ADJUSTMENT -> null
-            }
-
         val maxAllowedDate = today.plusDays(1)
         val date =
             params["date"]?.let { rawDate ->
@@ -129,9 +95,7 @@ object DeeplinkSpecParser {
         return AddPrefillSpec(
             type = type,
             amount = amount,
-            categoryId = categoryId,
             pocketId = pocketId,
-            toPocketId = toPocketId,
             date = date,
             note = note,
         )

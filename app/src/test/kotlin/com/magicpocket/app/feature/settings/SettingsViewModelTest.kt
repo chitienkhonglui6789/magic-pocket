@@ -5,8 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.magicpocket.app.R
 import com.magicpocket.app.testutil.AppTestClock
-import com.magicpocket.app.testutil.AppTestFixtures
-import com.magicpocket.app.testutil.FakeAppCategoryRepository
 import com.magicpocket.app.testutil.FakeAppErrorLogRepository
 import com.magicpocket.app.testutil.FakeAppLockController
 import com.magicpocket.app.testutil.FakeAppPreferencesRepository
@@ -24,14 +22,9 @@ import com.magicpocket.data.db.entity.TransactionEntity
 import com.magicpocket.data.security.PinHasher
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppPreferences
-import com.magicpocket.domain.model.CategoryKind
-import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.ReminderState
 import com.magicpocket.domain.model.ReminderStatus
-import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
-import com.magicpocket.domain.usecase.RefreshCategorySortOrder
-import com.magicpocket.domain.usecase.SyncBudgetAlertState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -67,7 +60,6 @@ class SettingsViewModelTest {
     private lateinit var clock: AppTestClock
     private lateinit var database: MagicPocketDatabase
     private lateinit var txnRepo: FakeAppTransactionRepository
-    private lateinit var categoryRepo: FakeAppCategoryRepository
     private lateinit var prefsRepo: FakeAppPreferencesRepository
     private lateinit var errorLogRepo: FakeAppErrorLogRepository
     private lateinit var widgetHook: FakeWidgetRefreshHook
@@ -81,21 +73,12 @@ class SettingsViewModelTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = MagicPocketDatabase.createInMemory(context, clock)
         txnRepo = FakeAppTransactionRepository()
-        categoryRepo = FakeAppCategoryRepository(txnRepo)
         prefsRepo = FakeAppPreferencesRepository()
         errorLogRepo = FakeAppErrorLogRepository()
         widgetHook = FakeWidgetRefreshHook()
         shortcutHook = FakeShortcutRefreshHook()
         reminderHook = FakeReminderSchedulerHook()
         lockController = FakeAppLockController()
-
-        categoryRepo.seed(
-            listOf(
-                AppTestFixtures.foodCategory,
-                AppTestFixtures.coffeeCategory,
-                AppTestFixtures.salaryCategory,
-            ),
-        )
     }
 
     @After
@@ -109,31 +92,25 @@ class SettingsViewModelTest {
             BackupManager(
                 database = database,
                 pocketDao = database.pocketDao(),
-                categoryDao = database.categoryDao(),
                 transactionDao = database.transactionDao(),
-                dayMarkDao = database.dayMarkDao(),
                 preferencesRepository = prefsRepo,
                 safetyBackupStore = SafetyBackupStore(tempDir.newFolder("safety"), clock),
                 clock = clock,
-                appVersion = "1.0.0",
+                appVersion = "2.0.0",
                 ioDispatcher = io,
             )
         val csvExporter =
             CsvExporter(
                 transactionDao = database.transactionDao(),
-                categoryDao = database.categoryDao(),
                 pocketDao = database.pocketDao(),
                 clock = clock,
                 ioDispatcher = io,
             )
         return SettingsViewModel(
-            appVersion = "1.0.0",
+            appVersion = "2.0.0",
             preferencesRepository = prefsRepo,
-            categoryRepository = categoryRepo,
             transactionRepository = txnRepo,
             appErrorLogRepository = errorLogRepo,
-            syncBudgetAlertState = SyncBudgetAlertState(txnRepo, prefsRepo, clock),
-            refreshCategorySortOrder = RefreshCategorySortOrder(categoryRepo, txnRepo, prefsRepo, clock),
             backupManager = backupManager,
             csvExporter = csvExporter,
             widgetRefreshHook = widgetHook,
@@ -146,15 +123,12 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `updates preference toggles and reminder or recap schedules`() =
+    fun `updates v2 preference toggles and reminder schedules`() =
         runTest {
             prefsRepo.update {
                 AppPreferences(
                     reminderState = ReminderState(status = ReminderStatus.STOPPED, consecutiveIgnored = 7),
                     reminderStoppedNoticePending = true,
-                    recapAutoStopped = true,
-                    recapIgnoredCount = 3,
-                    recapStoppedNoticePending = true,
                 )
             }
             val vm = createViewModel()
@@ -163,26 +137,22 @@ class SettingsViewModelTest {
             vm.onEvent(SettingsEvent.SetUnit(AmountUnit.D))
             vm.onEvent(SettingsEvent.SetHapticsEnabled(false))
             vm.onEvent(SettingsEvent.SetSoundOnSave(true))
-            vm.onEvent(SettingsEvent.SetCategorySuggestionEnabled(false))
+            vm.onEvent(SettingsEvent.SetHideAmountsInNotifications(false))
             vm.onEvent(SettingsEvent.SetReminderEnabled(true))
             vm.onEvent(SettingsEvent.SetReminderTime(20 * 60 + 30))
-            vm.onEvent(SettingsEvent.SetRecapEnabled(true))
             runCurrent()
 
             val prefs = prefsRepo.getSnapshot()
             assertEquals(AmountUnit.D, prefs.unit)
             assertFalse(prefs.hapticsEnabled)
             assertTrue(prefs.soundOnSave)
-            assertFalse(prefs.categorySuggestionEnabled)
+            assertFalse(prefs.hideAmountsInNotificationsWhenLocked)
             assertTrue(prefs.reminderEnabled)
             assertEquals(ReminderStatus.ACTIVE, prefs.reminderState.status)
             assertEquals(0, prefs.reminderState.consecutiveIgnored)
             assertFalse(prefs.reminderStoppedNoticePending)
             assertEquals(20 * 60 + 30, prefs.reminderMinuteOfDay)
-            assertTrue(prefs.recapEnabled)
-            assertFalse(prefs.recapAutoStopped)
-            assertEquals(0, prefs.recapIgnoredCount)
-            assertEquals(3, reminderHook.rescheduleCount)
+            assertEquals(2, reminderHook.rescheduleCount)
         }
 
     @Test
@@ -191,7 +161,6 @@ class SettingsViewModelTest {
             val vm = createViewModel()
             runCurrent()
 
-            // Initial PIN setup
             vm.effects.test {
                 vm.onEvent(SettingsEvent.SavePin(oldPin = null, newPin = "1234", enableLock = true))
                 runCurrent()
@@ -205,7 +174,6 @@ class SettingsViewModelTest {
             assertNotNull(afterSetup.pinSalt)
             assertTrue(PinHasher.verifyPin("1234", afterSetup.pinHash!!, afterSetup.pinSalt!!))
 
-            // Wrong old PIN fails
             vm.effects.test {
                 vm.onEvent(SettingsEvent.SavePin(oldPin = "0000", newPin = "5678", enableLock = true))
                 runCurrent()
@@ -216,7 +184,6 @@ class SettingsViewModelTest {
                 PinHasher.verifyPin("1234", prefsRepo.getSnapshot().pinHash!!, prefsRepo.getSnapshot().pinSalt!!),
             )
 
-            // Correct old PIN updates hash
             vm.effects.test {
                 vm.onEvent(SettingsEvent.SavePin(oldPin = "1234", newPin = "5678", enableLock = false))
                 runCurrent()
@@ -229,36 +196,6 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `category hide reorder replace-delete and merge update repositories and shortcuts`() =
-        runTest {
-            val now = clock.nowMillis()
-            txnRepo.seed(
-                listOf(
-                    Transaction(1L, TransactionType.EXPENSE, Money(30_000L), 2L, 1L, null, "cf", now, now, now),
-                ),
-            )
-            val vm = createViewModel()
-            runCurrent()
-
-            // Hide category 2
-            vm.onEvent(SettingsEvent.ToggleCategoryHidden(AppTestFixtures.coffeeCategory))
-            runCurrent()
-            assertTrue(categoryRepo.getById(2L)?.isHidden == true)
-
-            // Move category 2 up -> marks chipOrderUserCustomized
-            vm.onEvent(SettingsEvent.MoveCategory(categoryId = 2L, kind = CategoryKind.EXPENSE, moveUp = true))
-            runCurrent()
-            assertTrue(prefsRepo.getSnapshot().chipOrderUserCustomized)
-
-            // Merge category 2 into category 1 -> reassigns txn #1 to category 1 and deletes category 2
-            vm.onEvent(SettingsEvent.MergeCategory(sourceId = 2L, targetId = 1L))
-            runCurrent()
-            assertNull(categoryRepo.getById(2L))
-            assertEquals(1L, txnRepo.getById(1L)?.categoryId)
-            assertTrue(shortcutHook.refreshCount >= 3)
-        }
-
-    @Test
     fun `encrypted backup export and restore prompts for password handles wrong password and restores data`() =
         runTest {
             val now = clock.nowMillis()
@@ -267,9 +204,7 @@ class SettingsViewModelTest {
                     id = 77L,
                     type = TransactionType.EXPENSE.name,
                     amount = 88_000L,
-                    categoryId = 1L,
                     pocketId = 1L,
-                    toPocketId = null,
                     note = "test mã hóa",
                     occurredAt = now,
                     createdAt = now,
@@ -283,7 +218,6 @@ class SettingsViewModelTest {
             vm.exportBackupToStream(out, password = "my-strong-password")
             awaitUntil { !vm.uiState.value.isBackupBusy && out.size() > 0 }
 
-            // Wipe DB and inspect encrypted restore file
             database.transactionDao().deleteAll()
             vm.prepareRestoreFromStream(ByteArrayInputStream(out.toByteArray()))
             awaitUntil { !vm.uiState.value.isBackupBusy && vm.uiState.value.pendingEncryptedRestore != null }
@@ -291,7 +225,6 @@ class SettingsViewModelTest {
             assertNotNull(vm.uiState.value.pendingEncryptedRestore)
             assertNull(vm.uiState.value.pendingRestore)
 
-            // Wrong password keeps dialog open and sets inline error
             vm.onEvent(SettingsEvent.SubmitEncryptedRestorePassword("wrong-password"))
             awaitUntil { !vm.uiState.value.isBackupBusy && vm.uiState.value.encryptedRestoreError != null }
             assertNotNull(vm.uiState.value.pendingEncryptedRestore)
@@ -301,19 +234,16 @@ class SettingsViewModelTest {
             )
             assertTrue(database.transactionDao().getAllOnce().isEmpty())
 
-            // Correct password transitions to confirmation summary
             vm.onEvent(SettingsEvent.SubmitEncryptedRestorePassword("my-strong-password"))
             awaitUntil { !vm.uiState.value.isBackupBusy && vm.uiState.value.pendingRestore != null }
             assertNull(vm.uiState.value.pendingEncryptedRestore)
             assertNull(vm.uiState.value.encryptedRestoreError)
-            assertNotNull(vm.uiState.value.pendingRestore)
             assertEquals(
                 1,
                 vm.uiState.value.pendingRestore!!
                     .summary.transactionCount,
             )
 
-            // Confirm restore puts transaction back
             vm.onEvent(SettingsEvent.ConfirmPendingRestore)
             awaitUntil { !vm.uiState.value.isBackupBusy && vm.uiState.value.pendingRestore == null }
             assertNull(vm.uiState.value.pendingRestore)
@@ -329,7 +259,35 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `disableLockWithPin validates PIN and setBudgetAlertEnabled updates preferences`() =
+    fun `csv export writes 6-column v2 format and clearErrorLogs clears logs`() =
+        runTest {
+            val now = clock.nowMillis()
+            database.transactionDao().insert(
+                TransactionEntity(0L, TransactionType.INCOME.name, 500_000L, 1L, "thưởng", now, now, now),
+            )
+            errorLogRepo.recordError("Sync", "ERR_1", "IllegalStateException")
+
+            val vm = createViewModel()
+            runCurrent()
+            assertEquals(1, vm.uiState.value.errorLogs.size)
+
+            val out = ByteArrayOutputStream()
+            vm.exportCsvToStream(CsvExportPeriod.THIS_MONTH, out)
+            awaitUntil { !vm.uiState.value.isBackupBusy && out.size() > 0 }
+            val csv = out.toString(Charsets.UTF_8.name())
+            assertTrue(csv.contains("date,time,type,amount_vnd,pocket,note"))
+            assertTrue(csv.contains("INCOME,500000,Tiền mặt,thưởng"))
+
+            vm.onEvent(SettingsEvent.ClearErrorLogs)
+            runCurrent()
+            assertTrue(
+                vm.uiState.value.errorLogs
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `disableLockWithPin validates PIN and unlocks controller`() =
         runTest {
             val hashed = PinHasher.hashPin("1357")
             prefsRepo.update {
@@ -337,15 +295,10 @@ class SettingsViewModelTest {
                     lockEnabled = true,
                     pinHash = hashed.hashBase64,
                     pinSalt = hashed.saltBase64,
-                    budgetAlertEnabled = true,
                 )
             }
             val vm = createViewModel()
             runCurrent()
-
-            vm.onEvent(SettingsEvent.SetBudgetAlertEnabled(false))
-            runCurrent()
-            assertFalse(prefsRepo.getSnapshot().budgetAlertEnabled)
 
             vm.effects.test {
                 vm.onEvent(SettingsEvent.DisableLockWithPin("0000"))

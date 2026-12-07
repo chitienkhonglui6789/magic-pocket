@@ -6,6 +6,7 @@ import com.magicpocket.data.db.MagicPocketDatabase
 import com.magicpocket.data.db.entity.PocketEntity
 import com.magicpocket.data.db.entity.TransactionEntity
 import com.magicpocket.data.testutil.DataTestClock
+import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,7 +37,6 @@ class CsvExporterTest {
         csvExporter =
             CsvExporter(
                 transactionDao = database.transactionDao(),
-                categoryDao = database.categoryDao(),
                 pocketDao = database.pocketDao(),
                 clock = clock,
                 ioDispatcher = UnconfinedTestDispatcher(),
@@ -49,7 +49,7 @@ class CsvExporterTest {
     }
 
     @Test
-    fun `exports UTF-8 BOM CRLF header formula neutralization and RFC 4180 quoting`() =
+    fun `exports UTF-8 BOM CRLF 6-column header formula neutralization and RFC 4180 quoting`() =
         runTest {
             val zone = clock.zoneId()
             val t1 =
@@ -85,38 +85,14 @@ class CsvExporterTest {
 
             database.transactionDao().insertAll(
                 listOf(
-                    TransactionEntity(
-                        1L,
-                        TransactionType.EXPENSE.name,
-                        25_000L,
-                        2L,
-                        1L,
-                        null,
-                        "=SUM(A1:A2)",
-                        t1,
-                        t1,
-                        t1,
-                    ),
-                    TransactionEntity(
-                        2L,
-                        TransactionType.EXPENSE.name,
-                        50_000L,
-                        1L,
-                        1L,
-                        null,
-                        "-bún chả, \"ngon\"",
-                        t2,
-                        t2,
-                        t2,
-                    ),
+                    TransactionEntity(1L, TransactionType.EXPENSE.name, 25_000L, 1L, "=SUM(A1:A2)", t1, t1, t1),
+                    TransactionEntity(2L, TransactionType.INCOME.name, 50_000L, 1L, "-thưởng, \"tốt\"", t2, t2, t2),
                     TransactionEntity(
                         3L,
-                        TransactionType.TRANSFER.name,
-                        300_000L,
-                        null,
+                        TransactionType.ADJUSTMENT.name,
+                        -300_000L,
                         bankId,
-                        1L,
-                        "@chuyển\tkhoản",
+                        "@điều\tchỉnh",
                         t3,
                         t3,
                         t3,
@@ -126,7 +102,7 @@ class CsvExporterTest {
 
             val out = ByteArrayOutputStream()
             val result = csvExporter.exportToStream(t1 - 1_000L, t3 + 1_000L, out)
-            assertTrue(result is com.magicpocket.domain.model.AppResult.Success)
+            assertTrue(result is AppResult.Success)
 
             val bytes = out.toByteArray()
             assertEquals(0xEF.toByte(), bytes[0])
@@ -139,11 +115,11 @@ class CsvExporterTest {
 
             val lines = content.removePrefix(CsvExporter.UTF8_BOM).split("\r\n").filter { it.isNotEmpty() }
             assertEquals(4, lines.size)
-            assertEquals("date,time,type,amount_vnd,category,pocket,to_pocket,note", lines[0])
-            assertEquals("2026-03-16,08:05,EXPENSE,25000,Cà phê,Tiền mặt,,'=SUM(A1:A2)", lines[1])
-            assertEquals("2026-03-16,12:30,EXPENSE,50000,Ăn uống,Tiền mặt,,\"'-bún chả, \"\"ngon\"\"\"", lines[2])
+            assertEquals("date,time,type,amount_vnd,pocket,note", lines[0])
+            assertEquals("2026-03-16,08:05,EXPENSE,25000,Tiền mặt,'=SUM(A1:A2)", lines[1])
+            assertEquals("2026-03-16,12:30,INCOME,50000,Tiền mặt,\"'-thưởng, \"\"tốt\"\"\"", lines[2])
             assertEquals(
-                "2026-03-16,18:45,TRANSFER,300000,,\"'+Ví, \"\"Ngân hàng\"\"\",Tiền mặt,'@chuyển\tkhoản",
+                "2026-03-16,18:45,ADJUSTMENT,-300000,\"'+Ví, \"\"Ngân hàng\"\"\",'@điều\tchỉnh",
                 lines[3],
             )
         }
@@ -173,9 +149,7 @@ class CsvExporterTest {
                     id = 0L,
                     type = TransactionType.EXPENSE.name,
                     amount = 30_000L,
-                    categoryId = 1L,
                     pocketId = 1L,
-                    toPocketId = null,
                     note = "dòng 1\ndòng \"2\"",
                     occurredAt = t1,
                     createdAt = t1,
@@ -184,9 +158,61 @@ class CsvExporterTest {
             )
             val csv = csvExporter.exportToString(t1 - 1_000L, t1 + 1_000L).removePrefix(CsvExporter.UTF8_BOM)
             assertEquals(
-                "date,time,type,amount_vnd,category,pocket,to_pocket,note\r\n" +
-                    "2026-03-16,09:00,EXPENSE,30000,Ăn uống,Tiền mặt,,\"dòng 1\ndòng \"\"2\"\"\"\r\n",
+                "date,time,type,amount_vnd,pocket,note\r\n" +
+                    "2026-03-16,09:00,EXPENSE,30000,Tiền mặt,\"dòng 1\ndòng \"\"2\"\"\"\r\n",
                 csv,
             )
+        }
+
+    @Test
+    fun `exportToStream neutralizes all 6 formula prefixes in both pocket and note`() =
+        runTest {
+            val t =
+                LocalDateTime
+                    .of(2026, 3, 16, 10, 0)
+                    .atZone(clock.zoneId())
+                    .toInstant()
+                    .toEpochMilli()
+            val prefixes = listOf("=", "+", "-", "@", "\t", "\r")
+            prefixes.forEachIndexed { idx, prefix ->
+                val pocketId =
+                    database.pocketDao().insert(
+                        PocketEntity(
+                            name = "${prefix}Pocket$idx",
+                            kind = PocketKind.OTHER.name,
+                            initialBalance = 0L,
+                            sortOrder = idx + 1,
+                            isArchived = false,
+                            createdAt = t,
+                        ),
+                    )
+                database.transactionDao().insert(
+                    TransactionEntity(
+                        id = 0L,
+                        type = TransactionType.EXPENSE.name,
+                        amount = 10_000L,
+                        pocketId = pocketId,
+                        note = "${prefix}Note$idx",
+                        occurredAt = t + idx * 1_000L,
+                        createdAt = t,
+                        updatedAt = t,
+                    ),
+                )
+            }
+
+            val out = ByteArrayOutputStream()
+            assertTrue(csvExporter.exportToStream(t - 1_000L, t + 10_000L, out) is AppResult.Success)
+            val content = out.toString(Charsets.UTF_8.name()).removePrefix(CsvExporter.UTF8_BOM)
+            prefixes.forEachIndexed { idx, prefix ->
+                val expectedPrefix = "'$prefix"
+                assertTrue(
+                    "Missing neutralized pocket for prefix ${prefix.replace("\r", "\\r")}",
+                    content.contains("${expectedPrefix}Pocket$idx"),
+                )
+                assertTrue(
+                    "Missing neutralized note for prefix ${prefix.replace("\r", "\\r")}",
+                    content.contains("${expectedPrefix}Note$idx"),
+                )
+            }
         }
 }

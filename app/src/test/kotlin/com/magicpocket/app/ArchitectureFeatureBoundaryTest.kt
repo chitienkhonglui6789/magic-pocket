@@ -1,18 +1,23 @@
 package com.magicpocket.app
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class ArchitectureFeatureBoundaryTest {
     @Test
-    fun `app feature packages never cross-import one another`() {
+    fun `app has exact 3 v2 feature packages and they never cross-import one another`() {
         val repoRoot = findRepoRoot(File(System.getProperty("user.dir") ?: "."))
         val featureRoot = File(repoRoot, "app/src/main/kotlin/com/magicpocket/app/feature")
         assertTrue("Expected feature root at ${featureRoot.absolutePath}", featureRoot.isDirectory)
 
         val featureDirs = featureRoot.listFiles { file -> file.isDirectory }.orEmpty()
-        assertTrue("Expected at least 5 feature packages", featureDirs.size >= 5)
+        assertEquals(
+            "Expected exact 3 feature packages: entry, pockets, settings",
+            setOf("entry", "pockets", "settings"),
+            featureDirs.map { it.name }.toSet(),
+        )
 
         val importRegex = Regex("""^import\s+com\.magicpocket\.app\.feature\.([a-zA-Z0-9_]+)\.""")
         val violations = mutableListOf<String>()

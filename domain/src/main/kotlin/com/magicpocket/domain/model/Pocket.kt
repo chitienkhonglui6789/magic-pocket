@@ -22,3 +22,9 @@ data class PocketWithBalance(
     val pocket: Pocket,
     val balance: Money,
 )
+
+data class PocketMonthlySummary(
+    val pocketId: Long,
+    val incomeTotal: Money,
+    val expenseTotal: Money,
+)

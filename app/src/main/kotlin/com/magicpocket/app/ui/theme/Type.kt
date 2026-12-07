@@ -9,7 +9,7 @@ val MagicPocketTypography =
     Typography(
         displayLarge =
             TextStyle(
-                fontSize = 44.sp,
+                fontSize = 46.sp,
                 lineHeight = 52.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp,

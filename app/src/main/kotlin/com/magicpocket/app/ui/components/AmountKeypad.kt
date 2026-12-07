@@ -1,5 +1,6 @@
 package com.magicpocket.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,12 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,49 +23,56 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.magicpocket.app.R
+import com.magicpocket.app.ui.theme.CtaShape
 import com.magicpocket.app.ui.theme.KeypadDigitTextStyle
+import com.magicpocket.app.ui.theme.KeypadKeyShape
+import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.domain.model.AmountUnit
+import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.KeypadToken
 
 @Composable
 fun AmountKeypad(
+    selectedType: TransactionType?,
     unit: AmountUnit,
     saveEnabled: Boolean,
-    saveButtonLabel: String,
     isSaving: Boolean,
     onToken: (KeypadToken) -> Unit,
+    onSelectType: (TransactionType) -> Unit,
     onSaveClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val semanticColors = LocalSemanticColors.current
     val haptic = rememberAppHapticPerformer()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = semanticColors.entryBackground,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            // Row 1: 7 8 9 ⌫
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DigitKey(
                     label = stringResource(R.string.key_7),
@@ -98,9 +107,10 @@ fun AmountKeypad(
                 )
             }
 
+            // Row 2: 4 5 6 +
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DigitKey(
                     label = stringResource(R.string.key_4),
@@ -123,19 +133,24 @@ fun AmountKeypad(
                         onToken(KeypadToken.D6)
                     },
                 )
-                OperatorKey(
+                SignSelectorKey(
                     label = stringResource(R.string.key_plus),
                     speechDescription = stringResource(R.string.cd_key_plus),
+                    isSelected = selectedType == TransactionType.INCOME,
+                    accentColor = semanticColors.income,
+                    selectedTint = semanticColors.incomeTint,
+                    selectedBorder = semanticColors.incomeBorder,
                     onClick = {
                         haptic.perform(AppHapticType.KEY_TAP)
-                        onToken(KeypadToken.PLUS)
+                        onSelectType(TransactionType.INCOME)
                     },
                 )
             }
 
+            // Row 3: 1 2 3 −
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DigitKey(
                     label = stringResource(R.string.key_1),
@@ -158,43 +173,52 @@ fun AmountKeypad(
                         onToken(KeypadToken.D3)
                     },
                 )
-                OperatorKey(
+                SignSelectorKey(
                     label = stringResource(R.string.key_minus),
                     speechDescription = stringResource(R.string.cd_key_minus),
+                    isSelected = selectedType == TransactionType.EXPENSE,
+                    accentColor = semanticColors.expense,
+                    selectedTint = semanticColors.expenseTint,
+                    selectedBorder = semanticColors.expenseBorder,
                     onClick = {
                         haptic.perform(AppHapticType.KEY_TAP)
-                        onToken(KeypadToken.MINUS)
+                        onSelectType(TransactionType.EXPENSE)
                     },
                 )
             }
 
+            // Row 4: (tr / 000) 0 . C
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (unit == AmountUnit.K) {
-                    DigitKey(
-                        label = stringResource(R.string.key_tr),
-                        speechDescription = stringResource(R.string.cd_key_tr),
-                        isSecondary = true,
-                        onClick = {
-                            haptic.perform(AppHapticType.KEY_TAP)
-                            onToken(KeypadToken.TR)
-                        },
-                    )
-                } else {
-                    DigitKey(
-                        label = stringResource(R.string.key_000),
-                        speechDescription = stringResource(R.string.cd_key_000),
-                        isSecondary = true,
-                        onClick = {
-                            haptic.perform(AppHapticType.KEY_TAP)
-                            onToken(KeypadToken.D000)
-                        },
-                    )
-                }
+                when (unit) {
+                    AmountUnit.K -> {
+                        SecondaryKey(
+                            label = stringResource(R.string.key_tr),
+                            speechDescription = stringResource(R.string.cd_key_tr),
+                            enabled = true,
+                            contentColor = semanticColors.accentBlue,
+                            onClick = {
+                                haptic.perform(AppHapticType.KEY_TAP)
+                                onToken(KeypadToken.TR)
+                            },
+                        )
+                    }
 
+                    AmountUnit.D -> {
+                        SecondaryKey(
+                            label = stringResource(R.string.key_000),
+                            speechDescription = stringResource(R.string.cd_key_000),
+                            enabled = true,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            onClick = {
+                                haptic.perform(AppHapticType.KEY_TAP)
+                                onToken(KeypadToken.D000)
+                            },
+                        )
+                    }
+                }
                 DigitKey(
                     label = stringResource(R.string.key_0),
                     onClick = {
@@ -202,67 +226,38 @@ fun AmountKeypad(
                         onToken(KeypadToken.D0)
                     },
                 )
-
-                DigitKey(
+                SecondaryKey(
                     label = stringResource(R.string.key_dot),
                     speechDescription = stringResource(R.string.cd_key_dot),
                     enabled = unit == AmountUnit.K,
-                    isSecondary = true,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     onClick = {
                         haptic.perform(AppHapticType.KEY_TAP)
                         onToken(KeypadToken.DOT)
                     },
                 )
-
-                val isSaveReady = saveEnabled && !isSaving
-                Surface(
+                SecondaryKey(
+                    label = stringResource(R.string.key_clear),
+                    speechDescription = stringResource(R.string.cd_key_clear),
+                    enabled = true,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = {
-                        if (isSaveReady) {
-                            onSaveClick()
-                        } else if (!isSaving) {
-                            haptic.perform(AppHapticType.REJECT)
-                        }
+                        haptic.perform(AppHapticType.UNDO)
+                        onToken(KeypadToken.CLEAR)
                     },
-                    enabled = !isSaving,
-                    shape = RoundedCornerShape(18.dp),
-                    color =
-                        if (isSaveReady) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    contentColor =
-                        if (isSaveReady) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        },
-                    modifier =
-                        Modifier
-                            .weight(1.65f)
-                            .heightIn(min = 56.dp)
-                            .semantics {
-                                role = Role.Button
-                                if (!isSaveReady) {
-                                    disabled()
-                                }
-                            },
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = saveButtonLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                )
             }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // Row 5: Full-width Save CTA
+            SaveKey(
+                selectedType = selectedType,
+                saveEnabled = saveEnabled,
+                isSaving = isSaving,
+                onSaveClick = onSaveClick,
+                onReject = { haptic.perform(AppHapticType.REJECT) },
+            )
         }
     }
 }
@@ -272,29 +267,18 @@ private fun RowScope.DigitKey(
     label: String,
     onClick: () -> Unit,
     speechDescription: String = label,
-    enabled: Boolean = true,
-    isSecondary: Boolean = false,
 ) {
+    val semanticColors = LocalSemanticColors.current
     Surface(
         onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        color =
-            if (isSecondary) {
-                MaterialTheme.colorScheme.surfaceContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLowest
-            },
-        contentColor =
-            when {
-                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                isSecondary -> MaterialTheme.colorScheme.onSurfaceVariant
-                else -> MaterialTheme.colorScheme.onSurface
-            },
+        shape = KeypadKeyShape,
+        color = semanticColors.entryBackground,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
         modifier =
             Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = 54.dp)
+                .defaultMinSize(minHeight = 52.dp)
                 .semantics { contentDescription = speechDescription },
     ) {
         Box(
@@ -305,6 +289,7 @@ private fun RowScope.DigitKey(
                 text = label,
                 style = KeypadDigitTextStyle,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -312,27 +297,150 @@ private fun RowScope.DigitKey(
 }
 
 @Composable
-private fun RowScope.OperatorKey(
+private fun RowScope.SecondaryKey(
     label: String,
     speechDescription: String,
+    enabled: Boolean,
+    contentColor: Color,
     onClick: () -> Unit,
 ) {
+    val semanticColors = LocalSemanticColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        enabled = enabled,
+        shape = KeypadKeyShape,
+        color = semanticColors.surfaceSecondary,
+        contentColor =
+            if (enabled) {
+                contentColor
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            },
         modifier =
             Modifier
-                .weight(1.65f)
-                .defaultMinSize(minHeight = 54.dp)
-                .semantics { contentDescription = speechDescription },
+                .weight(1f)
+                .defaultMinSize(minHeight = 52.dp)
+                .semantics {
+                    contentDescription = speechDescription
+                    if (!enabled) {
+                        disabled()
+                    }
+                },
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        ) {
+            Text(
+                text = label,
+                style = KeypadDigitTextStyle,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.SignSelectorKey(
+    label: String,
+    speechDescription: String,
+    isSelected: Boolean,
+    accentColor: Color,
+    selectedTint: Color,
+    selectedBorder: Color,
+    onClick: () -> Unit,
+) {
+    val semanticColors = LocalSemanticColors.current
+    Surface(
+        onClick = onClick,
+        shape = KeypadKeyShape,
+        color = if (isSelected) selectedTint else semanticColors.surfaceSecondary,
+        contentColor = accentColor,
+        border = if (isSelected) BorderStroke(1.5.dp, selectedBorder) else null,
+        modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 52.dp)
+                .semantics {
+                    contentDescription = speechDescription
+                    selected = isSelected
+                },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
                 style = KeypadDigitTextStyle,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SaveKey(
+    selectedType: TransactionType?,
+    saveEnabled: Boolean,
+    isSaving: Boolean,
+    onSaveClick: () -> Unit,
+    onReject: () -> Unit,
+) {
+    val semanticColors = LocalSemanticColors.current
+    val isSaveReady = saveEnabled && !isSaving
+
+    val containerColor =
+        when {
+            !isSaveReady -> semanticColors.ctaDisabledContainer
+            selectedType == TransactionType.INCOME -> semanticColors.income
+            selectedType == TransactionType.EXPENSE -> semanticColors.expense
+            else -> semanticColors.ctaDisabledContainer
+        }
+
+    val contentColor =
+        when {
+            !isSaveReady -> semanticColors.ctaDisabledContent
+            selectedType == TransactionType.INCOME -> MaterialTheme.colorScheme.onTertiary
+            selectedType == TransactionType.EXPENSE -> MaterialTheme.colorScheme.onError
+            else -> semanticColors.ctaDisabledContent
+        }
+
+    Surface(
+        onClick = {
+            if (isSaveReady) {
+                onSaveClick()
+            } else if (!isSaving) {
+                onReject()
+            }
+        },
+        enabled = !isSaving,
+        shape = CtaShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .semantics {
+                    role = Role.Button
+                    if (!isSaveReady) {
+                        disabled()
+                    }
+                },
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.btn_save),
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -344,16 +452,17 @@ private fun RowScope.BackspaceKey(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
+    val semanticColors = LocalSemanticColors.current
     val cd = stringResource(R.string.cd_key_backspace)
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = KeypadKeyShape,
+        color = semanticColors.surfaceSecondary,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier =
             Modifier
-                .weight(1.65f)
-                .defaultMinSize(minHeight = 54.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .weight(1f)
+                .defaultMinSize(minHeight = 52.dp)
+                .clip(KeypadKeyShape)
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onTap,

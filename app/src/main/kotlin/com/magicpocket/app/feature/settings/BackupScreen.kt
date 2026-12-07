@@ -2,6 +2,7 @@ package com.magicpocket.app.feature.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,14 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +38,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magicpocket.app.R
 import com.magicpocket.app.ui.components.asString
+import com.magicpocket.app.ui.theme.CardShape
+import com.magicpocket.app.ui.theme.CtaShape
+import com.magicpocket.app.ui.theme.LocalSemanticColors
+import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.data.backup.BackupCrypto
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -76,6 +83,7 @@ fun BackupScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val semanticColors = LocalSemanticColors.current
     val ioErrorMessage = stringResource(R.string.backup_err_io)
     val zoneId = viewModel.clock.zoneId()
 
@@ -137,9 +145,15 @@ fun BackupScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = semanticColors.listBackground,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.backup_title)) },
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = semanticColors.listBackground,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -161,7 +175,11 @@ fun BackupScreen(
         ) {
             if (state.isBackupBusy) {
                 item(key = "busy_indicator") {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        color = semanticColors.accentBlue,
+                        trackColor = semanticColors.surfaceSecondary,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
 
@@ -182,11 +200,13 @@ fun BackupScreen(
 
             item(key = "json_export_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -244,6 +264,14 @@ fun BackupScreen(
                                 }
                             },
                             enabled = !state.isBackupBusy,
+                            shape = CtaShape,
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = semanticColors.ctaContainer,
+                                    contentColor = semanticColors.ctaContent,
+                                    disabledContainerColor = semanticColors.ctaDisabledContainer,
+                                    disabledContentColor = semanticColors.ctaDisabledContent,
+                                ),
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -257,11 +285,13 @@ fun BackupScreen(
 
             item(key = "json_restore_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -283,6 +313,8 @@ fun BackupScreen(
                                 openJsonLauncher.launch(arrayOf("application/json", "*/*"))
                             },
                             enabled = !state.isBackupBusy,
+                            shape = CtaShape,
+                            border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -296,11 +328,13 @@ fun BackupScreen(
 
             item(key = "csv_export_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -330,10 +364,28 @@ fun BackupScreen(
                                     CsvExportPeriod.LAST_90_DAYS to R.string.backup_csv_period_90_days,
                                 )
                             periodOptions.forEach { (period, labelRes) ->
+                                val isSelected = selectedCsvPeriod == period
                                 FilterChip(
-                                    selected = selectedCsvPeriod == period,
+                                    selected = isSelected,
                                     onClick = { selectedCsvPeriodName = period.name },
                                     label = { Text(stringResource(labelRes)) },
+                                    shape = PillShape,
+                                    colors =
+                                        FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = semanticColors.accentBlueTint,
+                                            selectedLabelColor = semanticColors.accentBlue,
+                                        ),
+                                    border =
+                                        FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSelected,
+                                            borderColor = semanticColors.hairlineBorder,
+                                            selectedBorderColor = semanticColors.accentBlueBorder,
+                                            borderWidth = 1.dp,
+                                            selectedBorderWidth = 1.dp,
+                                        ),
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 )
                             }
@@ -348,6 +400,8 @@ fun BackupScreen(
                                 exportCsvLauncher.launch("magicpocket-transactions-$stamp.csv")
                             },
                             enabled = !state.isBackupBusy,
+                            shape = CtaShape,
+                            border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -368,6 +422,8 @@ fun BackupScreen(
     if (showPlaintextWarning) {
         AlertDialog(
             onDismissRequest = { showPlaintextWarning = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = CardShape,
             title = { Text(stringResource(R.string.backup_plaintext_warning_title)) },
             text = { Text(stringResource(R.string.backup_plaintext_warning_body)) },
             confirmButton = {
@@ -427,6 +483,8 @@ fun BackupScreen(
                     viewModel.onEvent(SettingsEvent.DismissPendingRestore)
                 }
             },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = CardShape,
             title = { Text(stringResource(R.string.backup_restore_confirm_title)) },
             text = {
                 Text(
@@ -434,7 +492,6 @@ fun BackupScreen(
                         R.string.backup_restore_confirm_body_format,
                         summary.transactionCount,
                         summary.pocketCount,
-                        summary.categoryCount,
                         backupTimeText,
                     ),
                 )
@@ -474,6 +531,8 @@ private fun ExportEncryptionPasswordDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = CardShape,
         title = { Text(stringResource(R.string.backup_encrypt_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -545,6 +604,8 @@ private fun RestoreEncryptionPasswordDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = CardShape,
         title = { Text(stringResource(R.string.backup_restore_password_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

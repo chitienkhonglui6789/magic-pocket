@@ -1,6 +1,5 @@
 package com.magicpocket.app.di
 
-import com.magicpocket.domain.model.Money
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,14 +10,6 @@ interface WidgetRefreshHook {
 
 interface ShortcutRefreshHook {
     suspend fun refreshDynamicShortcuts()
-}
-
-interface BudgetAlertNotifier {
-    fun notifyBudgetThreshold(
-        thresholdPercent: Int,
-        spent: Money,
-        budget: Money,
-    )
 }
 
 interface ReminderSchedulerHook {
@@ -39,14 +30,6 @@ object NoOpWidgetRefreshHook : WidgetRefreshHook {
 
 object NoOpShortcutRefreshHook : ShortcutRefreshHook {
     override suspend fun refreshDynamicShortcuts() = Unit
-}
-
-object NoOpBudgetAlertNotifier : BudgetAlertNotifier {
-    override fun notifyBudgetThreshold(
-        thresholdPercent: Int,
-        spent: Money,
-        budget: Money,
-    ) = Unit
 }
 
 object NoOpReminderSchedulerHook : ReminderSchedulerHook {

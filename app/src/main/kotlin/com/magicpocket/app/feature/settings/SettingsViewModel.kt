@@ -17,22 +17,13 @@ import com.magicpocket.domain.logic.ReminderPolicy
 import com.magicpocket.domain.model.AppError
 import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.BackupError
-import com.magicpocket.domain.model.Category
-import com.magicpocket.domain.model.CategoryKind
-import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.repository.AppErrorLogRepository
-import com.magicpocket.domain.repository.CategoryRepository
 import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.time.AppClock
 import com.magicpocket.domain.time.TimeBounds
-import com.magicpocket.domain.usecase.RefreshCategorySortOrder
-import com.magicpocket.domain.usecase.SyncBudgetAlertState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -52,11 +43,8 @@ import kotlin.math.abs
 class SettingsViewModel(
     private val appVersion: String,
     private val preferencesRepository: PreferencesRepository,
-    private val categoryRepository: CategoryRepository,
     private val transactionRepository: TransactionRepository,
     private val appErrorLogRepository: AppErrorLogRepository,
-    private val syncBudgetAlertState: SyncBudgetAlertState,
-    private val refreshCategorySortOrder: RefreshCategorySortOrder,
     private val backupManager: BackupManager,
     private val csvExporter: CsvExporter,
     private val widgetRefreshHook: WidgetRefreshHook,
@@ -90,26 +78,13 @@ class SettingsViewModel(
         viewModelScope.launch {
             combine(
                 preferencesRepository.observe(),
-                categoryRepository.observeAll(),
                 appErrorLogRepository.observeLogs(),
-            ) { prefs, categories, logs ->
-                Triple(prefs, categories, logs)
-            }.collect { (prefs, categories, logs) ->
-                val counts =
-                    withContext(ioDispatcher) {
-                        coroutineScope {
-                            categories
-                                .map { cat ->
-                                    async { cat.id to categoryRepository.countTransactions(cat.id) }
-                                }.awaitAll()
-                                .toMap()
-                        }
-                    }
+            ) { prefs, logs ->
+                prefs to logs
+            }.collect { (prefs, logs) ->
                 _uiState.update { current ->
                     current.copy(
                         preferences = prefs,
-                        categories = categories,
-                        categoryTransactionCounts = counts,
                         errorLogs = logs,
                     )
                 }
@@ -122,31 +97,6 @@ class SettingsViewModel(
             is SettingsEvent.SetUnit -> {
                 viewModelScope.launch {
                     preferencesRepository.update { it.copy(unit = event.unit) }
-                }
-            }
-
-            is SettingsEvent.SaveBudget -> {
-                viewModelScope.launch {
-                    val money = event.budgetVnd?.let(::Money)
-                    when (val res = syncBudgetAlertState(money)) {
-                        is AppResult.Success -> {
-                            _effects.emit(
-                                SettingsEffect.ShowMessage(
-                                    UiText.StringResource(R.string.stats_budget_saved),
-                                ),
-                            )
-                        }
-
-                        is AppResult.Failure -> {
-                            _effects.emit(SettingsEffect.ShowMessage(res.error.toUiText()))
-                        }
-                    }
-                }
-            }
-
-            is SettingsEvent.SetCategorySuggestionEnabled -> {
-                viewModelScope.launch {
-                    preferencesRepository.update { it.copy(categorySuggestionEnabled = event.enabled) }
                 }
             }
 
@@ -207,134 +157,6 @@ class SettingsViewModel(
             SettingsEvent.DismissAdaptiveReminderSuggestion -> {
                 adaptiveSuggestionDismissed = true
                 _uiState.update { it.copy(adaptiveReminderMinuteOfDay = null) }
-            }
-
-            is SettingsEvent.SetRecapEnabled -> {
-                viewModelScope.launch {
-                    preferencesRepository.update { current ->
-                        if (event.enabled) {
-                            current.copy(
-                                recapEnabled = true,
-                                recapAutoStopped = false,
-                                recapIgnoredCount = 0,
-                                recapStoppedNoticePending = false,
-                                lastRecapNotifiedEpochDay = null,
-                            )
-                        } else {
-                            current.copy(recapEnabled = false)
-                        }
-                    }
-                    reminderSchedulerHook.rescheduleAll()
-                }
-            }
-
-            is SettingsEvent.SetRecapTime -> {
-                viewModelScope.launch {
-                    preferencesRepository.update { current ->
-                        current.copy(recapMinuteOfDay = event.minuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY))
-                    }
-                    reminderSchedulerHook.rescheduleAll()
-                }
-            }
-
-            is SettingsEvent.SetBudgetAlertEnabled -> {
-                viewModelScope.launch {
-                    preferencesRepository.update { current ->
-                        current.copy(budgetAlertEnabled = event.enabled)
-                    }
-                }
-            }
-
-            is SettingsEvent.SaveCategory -> {
-                saveCategory(event)
-            }
-
-            is SettingsEvent.ToggleCategoryHidden -> {
-                viewModelScope.launch {
-                    val updated = event.category.copy(isHidden = !event.category.isHidden)
-                    when (val res = categoryRepository.update(updated)) {
-                        is AppResult.Success -> {
-                            shortcutRefreshHook.refreshDynamicShortcuts()
-                        }
-
-                        is AppResult.Failure -> {
-                            _effects.emit(SettingsEffect.ShowMessage(res.error.toUiText()))
-                        }
-                    }
-                }
-            }
-
-            is SettingsEvent.MoveCategory -> {
-                moveCategory(event.categoryId, event.kind, event.moveUp)
-            }
-
-            SettingsEvent.SortCategoriesByUsage -> {
-                viewModelScope.launch {
-                    when (val res = refreshCategorySortOrder(force = true)) {
-                        is AppResult.Success -> {
-                            shortcutRefreshHook.refreshDynamicShortcuts()
-                            _effects.emit(
-                                SettingsEffect.ShowMessage(
-                                    UiText.StringResource(R.string.categories_sorted_by_usage_notice),
-                                ),
-                            )
-                        }
-
-                        is AppResult.Failure -> {
-                            _effects.emit(SettingsEffect.ShowMessage(res.error.toUiText()))
-                        }
-                    }
-                }
-            }
-
-            is SettingsEvent.DeleteCategory -> {
-                viewModelScope.launch {
-                    when (
-                        val res =
-                            categoryRepository.deleteReplacingCategory(
-                                targetId = event.targetId,
-                                replacementId = event.replacementId,
-                            )
-                    ) {
-                        is AppResult.Success -> {
-                            shortcutRefreshHook.refreshDynamicShortcuts()
-                            _effects.emit(
-                                SettingsEffect.ShowMessage(
-                                    UiText.StringResource(R.string.categories_deleted_notice),
-                                ),
-                            )
-                        }
-
-                        is AppResult.Failure -> {
-                            _effects.emit(SettingsEffect.ShowMessage(res.error.toUiText()))
-                        }
-                    }
-                }
-            }
-
-            is SettingsEvent.MergeCategory -> {
-                viewModelScope.launch {
-                    when (
-                        val res =
-                            categoryRepository.mergeCategories(
-                                sourceId = event.sourceId,
-                                targetId = event.targetId,
-                            )
-                    ) {
-                        is AppResult.Success -> {
-                            shortcutRefreshHook.refreshDynamicShortcuts()
-                            _effects.emit(
-                                SettingsEffect.ShowMessage(
-                                    UiText.StringResource(R.string.categories_merged_notice),
-                                ),
-                            )
-                        }
-
-                        is AppResult.Failure -> {
-                            _effects.emit(SettingsEffect.ShowMessage(res.error.toUiText()))
-                        }
-                    }
-                }
             }
 
             SettingsEvent.DismissPendingRestore -> {
@@ -601,92 +423,6 @@ class SettingsViewModel(
 
                 is AppResult.Failure -> {
                     _effects.emit(SettingsEffect.ShowMessage(mapBackupError(result.error)))
-                }
-            }
-        }
-    }
-
-    private fun saveCategory(event: SettingsEvent.SaveCategory) {
-        viewModelScope.launch {
-            val all = _uiState.value.categories
-            val existing = event.editingCategory
-            val result =
-                if (existing == null) {
-                    val maxOrder =
-                        all
-                            .filter { it.kind == event.kind }
-                            .maxOfOrNull { it.sortOrder } ?: -1
-                    categoryRepository.insert(
-                        Category(
-                            id = 0L,
-                            name = event.name.trim(),
-                            iconKey = event.iconKey,
-                            colorIndex = event.colorIndex,
-                            kind = event.kind,
-                            sortOrder = maxOrder + 1,
-                            isHidden = false,
-                            createdAtMillis = clock.nowMillis(),
-                        ),
-                    )
-                } else {
-                    categoryRepository.update(
-                        existing.copy(
-                            name = event.name.trim(),
-                            iconKey = event.iconKey,
-                            colorIndex = event.colorIndex,
-                        ),
-                    )
-                }
-
-            when (result) {
-                is AppResult.Success -> {
-                    shortcutRefreshHook.refreshDynamicShortcuts()
-                    _effects.emit(
-                        SettingsEffect.ShowMessage(
-                            UiText.StringResource(R.string.categories_saved_notice),
-                        ),
-                    )
-                }
-
-                is AppResult.Failure -> {
-                    _effects.emit(SettingsEffect.ShowMessage(result.error.toUiText()))
-                }
-            }
-        }
-    }
-
-    private fun moveCategory(
-        categoryId: Long,
-        kind: CategoryKind,
-        moveUp: Boolean,
-    ) {
-        viewModelScope.launch {
-            val all = _uiState.value.categories
-            val sameKind = all.filter { it.kind == kind }.toMutableList()
-            val otherKind = all.filter { it.kind != kind }
-            val index = sameKind.indexOfFirst { it.id == categoryId }
-            if (index < 0) return@launch
-            val targetIndex = if (moveUp) index - 1 else index + 1
-            if (targetIndex !in sameKind.indices) return@launch
-
-            val item = sameKind.removeAt(index)
-            sameKind.add(targetIndex, item)
-
-            val reorderedIds =
-                if (kind == CategoryKind.EXPENSE) {
-                    (sameKind + otherKind).map { it.id }
-                } else {
-                    (otherKind + sameKind).map { it.id }
-                }
-
-            when (val res = categoryRepository.updateSortOrders(reorderedIds)) {
-                is AppResult.Success -> {
-                    preferencesRepository.update { it.copy(chipOrderUserCustomized = true) }
-                    shortcutRefreshHook.refreshDynamicShortcuts()
-                }
-
-                is AppResult.Failure -> {
-                    _effects.emit(SettingsEffect.ShowMessage(res.error.toUiText()))
                 }
             }
         }

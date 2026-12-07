@@ -27,7 +27,7 @@ class QuickAddTileService : TileService() {
         val intent =
             Intent(
                 Intent.ACTION_VIEW,
-                "magicpocket://add?type=expense".toUri(),
+                "magicpocket://add".toUri(),
                 this,
                 MainActivity::class.java,
             ).apply {

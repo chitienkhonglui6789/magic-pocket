@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -36,23 +34,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.magicpocket.app.R
 import com.magicpocket.app.ui.theme.LocalMotionPreferences
-import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.MoneyFormatter
+import kotlin.math.abs
 
 @Immutable
 sealed interface LastSavedDisplay {
     data object EmptyToday : LastSavedDisplay
 
-    data object NoSpendToday : LastSavedDisplay
-
     data class TransactionSaved(
         val transaction: Transaction,
-        val categoryName: String,
         val pocketName: String,
-        val toPocketName: String?,
         val saveNonce: Int,
         val dateLabel: UiText? = null,
     ) : LastSavedDisplay
@@ -61,15 +55,12 @@ sealed interface LastSavedDisplay {
 @Composable
 fun LastSavedLine(
     display: LastSavedDisplay,
-    onMarkNoSpend: () -> Unit,
-    onUndoNoSpend: () -> Unit,
     onEditLastTransaction: (Long) -> Unit,
     onUndoLastTransaction: (Transaction) -> Unit,
     modifier: Modifier = Modifier,
     allowEdit: Boolean = true,
 ) {
     val motion = LocalMotionPreferences.current
-    val semanticColors = LocalSemanticColors.current
     val haptic = rememberAppHapticPerformer()
     val duration = motion.scaleDurationMillis(240)
 
@@ -100,130 +91,46 @@ fun LastSavedLine(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             text = stringResource(R.string.last_saved_empty_prompt),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = {
-                                haptic.perform(AppHapticType.CONFIRM_SAVE)
-                                onMarkNoSpend()
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.no_spend_action_label),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = semanticColors.noSpend,
-                            )
-                        }
-                    }
-                }
-            }
-
-            LastSavedDisplay.NoSpendToday -> {
-                val undoLabel = stringResource(R.string.action_undo)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = semanticColors.noSpend.copy(alpha = 0.12f),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                customActions =
-                                    listOf(
-                                        CustomAccessibilityAction(undoLabel) {
-                                            onUndoNoSpend()
-                                            true
-                                        },
-                                    )
-                            },
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_no_spend),
-                            contentDescription = null,
-                            tint = semanticColors.noSpend,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.last_saved_no_spend),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
-                            onClick = {
-                                haptic.perform(AppHapticType.UNDO)
-                                onUndoNoSpend()
-                            },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_undo),
-                                contentDescription = undoLabel,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
                     }
                 }
             }
 
             is LastSavedDisplay.TransactionSaved -> {
                 val tx = state.transaction
-                val absAmount = Money(kotlin.math.abs(tx.amount.amountVnd))
+                val absAmount = Money(abs(tx.amount.amountVnd))
+                val compactValue = MoneyFormatter.formatCompact(absAmount)
                 val compactAmount =
                     when (tx.type) {
-                        TransactionType.ADJUSTMENT -> {
-                            val sign = if (tx.amount.isPositive) "+" else ""
-                            sign + MoneyFormatter.formatCompact(tx.amount)
+                        TransactionType.EXPENSE -> {
+                            "−$compactValue"
                         }
 
-                        else -> {
-                            MoneyFormatter.formatCompact(absAmount)
+                        TransactionType.INCOME -> {
+                            "+$compactValue"
+                        }
+
+                        TransactionType.ADJUSTMENT -> {
+                            val sign = if (tx.amount.isPositive) "+" else "−"
+                            "$sign$compactValue"
                         }
                     }
+
                 val dateText = state.dateLabel?.asString()
+                val shortNote = tx.note?.trim()?.takeIf { it.isNotEmpty() }
+
                 val summary =
                     when (tx.type) {
-                        TransactionType.TRANSFER -> {
-                            if (dateText != null) {
-                                stringResource(
-                                    R.string.last_saved_transfer_dated_format,
-                                    compactAmount,
-                                    state.pocketName,
-                                    state.toPocketName.orEmpty(),
-                                    dateText,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.last_saved_transfer_format,
-                                    compactAmount,
-                                    state.pocketName,
-                                    state.toPocketName.orEmpty(),
-                                )
-                            }
-                        }
-
                         TransactionType.ADJUSTMENT -> {
                             if (dateText != null) {
                                 stringResource(
@@ -242,51 +149,45 @@ fun LastSavedLine(
                         }
 
                         TransactionType.EXPENSE, TransactionType.INCOME -> {
-                            val categoryLabel =
-                                state.categoryName.ifBlank {
-                                    stringResource(R.string.category_uncategorized)
+                            when {
+                                dateText != null -> {
+                                    stringResource(
+                                        R.string.last_saved_txn_v2_dated_format,
+                                        compactAmount,
+                                        dateText,
+                                        state.pocketName,
+                                    )
                                 }
-                            if (dateText != null) {
-                                stringResource(
-                                    R.string.last_saved_txn_dated_format,
-                                    compactAmount,
-                                    categoryLabel,
-                                    dateText,
-                                    state.pocketName,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.last_saved_txn_format,
-                                    compactAmount,
-                                    categoryLabel,
-                                    state.pocketName,
-                                )
+
+                                shortNote != null -> {
+                                    stringResource(
+                                        R.string.last_saved_txn_v2_note_format,
+                                        compactAmount,
+                                        state.pocketName,
+                                        shortNote,
+                                    )
+                                }
+
+                                else -> {
+                                    stringResource(
+                                        R.string.last_saved_txn_v2_format,
+                                        compactAmount,
+                                        state.pocketName,
+                                    )
+                                }
                             }
                         }
                     }
 
-                val spokenAmount = MoneyFormatter.formatVietnameseWords(absAmount)
+                val words = MoneyFormatter.formatVietnameseWords(absAmount)
+                val spokenAmount =
+                    when (tx.type) {
+                        TransactionType.EXPENSE -> stringResource(R.string.cd_money_minus_format, words)
+                        TransactionType.INCOME -> stringResource(R.string.cd_money_plus_format, words)
+                        TransactionType.ADJUSTMENT -> MoneyFormatter.formatVietnameseWords(tx.amount)
+                    }
                 val spokenSummary =
                     when (tx.type) {
-                        TransactionType.TRANSFER -> {
-                            if (dateText != null) {
-                                stringResource(
-                                    R.string.last_saved_transfer_dated_format,
-                                    spokenAmount,
-                                    state.pocketName,
-                                    state.toPocketName.orEmpty(),
-                                    dateText,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.last_saved_transfer_format,
-                                    spokenAmount,
-                                    state.pocketName,
-                                    state.toPocketName.orEmpty(),
-                                )
-                            }
-                        }
-
                         TransactionType.ADJUSTMENT -> {
                             if (dateText != null) {
                                 stringResource(
@@ -305,25 +206,32 @@ fun LastSavedLine(
                         }
 
                         TransactionType.EXPENSE, TransactionType.INCOME -> {
-                            val categoryLabel =
-                                state.categoryName.ifBlank {
-                                    stringResource(R.string.category_uncategorized)
+                            when {
+                                dateText != null -> {
+                                    stringResource(
+                                        R.string.last_saved_txn_v2_dated_format,
+                                        spokenAmount,
+                                        dateText,
+                                        state.pocketName,
+                                    )
                                 }
-                            if (dateText != null) {
-                                stringResource(
-                                    R.string.last_saved_txn_dated_format,
-                                    spokenAmount,
-                                    categoryLabel,
-                                    dateText,
-                                    state.pocketName,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.last_saved_txn_format,
-                                    spokenAmount,
-                                    categoryLabel,
-                                    state.pocketName,
-                                )
+
+                                shortNote != null -> {
+                                    stringResource(
+                                        R.string.last_saved_txn_v2_note_format,
+                                        spokenAmount,
+                                        state.pocketName,
+                                        shortNote,
+                                    )
+                                }
+
+                                else -> {
+                                    stringResource(
+                                        R.string.last_saved_txn_v2_format,
+                                        spokenAmount,
+                                        state.pocketName,
+                                    )
+                                }
                             }
                         }
                     }
@@ -377,7 +285,7 @@ fun LastSavedLine(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(

@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,17 +19,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -39,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,28 +65,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magicpocket.app.R
-import com.magicpocket.app.ui.components.MonthlyBudgetDialog
 import com.magicpocket.app.ui.components.asString
 import com.magicpocket.app.ui.components.hasNotificationPermission
 import com.magicpocket.app.ui.components.openNotificationSettings
+import com.magicpocket.app.ui.theme.CardShape
+import com.magicpocket.app.ui.theme.CtaShape
+import com.magicpocket.app.ui.theme.LocalSemanticColors
+import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.ReminderStatus
-import com.magicpocket.domain.parser.MoneyFormatter
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-private enum class PendingNotificationTarget {
-    DAILY_REMINDER,
-    WEEKLY_RECAP,
-    BUDGET_ALERT,
-}
-
-private enum class ActiveTimePicker {
-    DAILY_REMINDER,
-    WEEKLY_RECAP,
-}
 
 private val BACKUP_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
@@ -93,28 +87,22 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     snackbarHostState: SnackbarHostState,
     onNavigateBack: () -> Unit,
-    onOpenPockets: () -> Unit,
-    onOpenCategories: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenAppLock: () -> Unit,
     onOpenBatteryGuide: () -> Unit,
     onOpenAboutLogs: () -> Unit,
-    onOpenDogfoodStats: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenDogfoodStats: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = state.preferences
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val semanticColors = LocalSemanticColors.current
 
-    var showUnitDialog by rememberSaveable { mutableStateOf(false) }
-    var showBudgetDialog by rememberSaveable { mutableStateOf(false) }
-    var activeTimePickerName by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingPermissionTargetName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showReminderTimePicker by rememberSaveable { mutableStateOf(false) }
+    var pendingPermissionEnable by rememberSaveable { mutableStateOf(false) }
     var showNotifRationale by rememberSaveable { mutableStateOf(false) }
-
-    val activeTimePicker = activeTimePickerName?.let { ActiveTimePicker.valueOf(it) }
-    val pendingPermissionTarget = pendingPermissionTargetName?.let { PendingNotificationTarget.valueOf(it) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var notifPermissionGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
@@ -137,22 +125,10 @@ fun SettingsScreen(
             contract = ActivityResultContracts.RequestPermission(),
         ) { granted ->
             notifPermissionGranted = granted
-            val target = pendingPermissionTarget
-            pendingPermissionTargetName = null
-            if (granted && target != null) {
-                when (target) {
-                    PendingNotificationTarget.DAILY_REMINDER -> {
-                        viewModel.onEvent(SettingsEvent.SetReminderEnabled(true))
-                    }
-
-                    PendingNotificationTarget.WEEKLY_RECAP -> {
-                        viewModel.onEvent(SettingsEvent.SetRecapEnabled(true))
-                    }
-
-                    PendingNotificationTarget.BUDGET_ALERT -> {
-                        viewModel.onEvent(SettingsEvent.SetBudgetAlertEnabled(true))
-                    }
-                }
+            val shouldEnable = pendingPermissionEnable
+            pendingPermissionEnable = false
+            if (granted && shouldEnable) {
+                viewModel.onEvent(SettingsEvent.SetReminderEnabled(true))
             } else if (!granted) {
                 scope.launch {
                     val result =
@@ -168,44 +144,17 @@ fun SettingsScreen(
             }
         }
 
-    fun requestToggleWithPermission(
-        target: PendingNotificationTarget,
-        enable: Boolean,
-    ) {
+    fun requestDailyReminderToggle(enable: Boolean) {
         if (!enable) {
-            when (target) {
-                PendingNotificationTarget.DAILY_REMINDER -> {
-                    viewModel.onEvent(SettingsEvent.SetReminderEnabled(false))
-                }
-
-                PendingNotificationTarget.WEEKLY_RECAP -> {
-                    viewModel.onEvent(SettingsEvent.SetRecapEnabled(false))
-                }
-
-                PendingNotificationTarget.BUDGET_ALERT -> {
-                    viewModel.onEvent(SettingsEvent.SetBudgetAlertEnabled(false))
-                }
-            }
+            viewModel.onEvent(SettingsEvent.SetReminderEnabled(false))
             return
         }
 
         if (hasNotificationPermission(context)) {
             notifPermissionGranted = true
-            when (target) {
-                PendingNotificationTarget.DAILY_REMINDER -> {
-                    viewModel.onEvent(SettingsEvent.SetReminderEnabled(true))
-                }
-
-                PendingNotificationTarget.WEEKLY_RECAP -> {
-                    viewModel.onEvent(SettingsEvent.SetRecapEnabled(true))
-                }
-
-                PendingNotificationTarget.BUDGET_ALERT -> {
-                    viewModel.onEvent(SettingsEvent.SetBudgetAlertEnabled(true))
-                }
-            }
+            viewModel.onEvent(SettingsEvent.SetReminderEnabled(true))
         } else {
-            pendingPermissionTargetName = target.name
+            pendingPermissionEnable = true
             showNotifRationale = true
         }
     }
@@ -220,9 +169,15 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = semanticColors.listBackground,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = semanticColors.listBackground,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -248,41 +203,25 @@ fun SettingsScreen(
 
             item(key = "section_entry_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                 ) {
                     Column {
-                        SettingsActionRow(
-                            title = stringResource(R.string.settings_unit_title),
-                            subtitle =
-                                if (prefs.unit == AmountUnit.K) {
-                                    stringResource(R.string.settings_unit_k)
-                                } else {
-                                    stringResource(R.string.settings_unit_d)
-                                },
-                            onClick = { showUnitDialog = true },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SettingsActionRow(
-                            title = stringResource(R.string.settings_budget_title),
-                            subtitle =
-                                prefs.monthlyBudget?.let { MoneyFormatter.formatFull(it) }
-                                    ?: stringResource(R.string.settings_budget_unset),
-                            onClick = { showBudgetDialog = true },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SettingsSwitchRow(
-                            title = stringResource(R.string.settings_suggestion_title),
-                            subtitle = stringResource(R.string.settings_suggestion_subtitle),
-                            checked = prefs.categorySuggestionEnabled,
-                            onCheckedChange = {
-                                viewModel.onEvent(SettingsEvent.SetCategorySuggestionEnabled(it))
+                        SettingsUnitSelectorRow(
+                            selectedUnit = prefs.unit,
+                            onSelectUnit = { unit ->
+                                viewModel.onEvent(SettingsEvent.SetUnit(unit))
                             },
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            color = semanticColors.hairlineBorder,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_haptics_title),
                             subtitle = stringResource(R.string.settings_haptics_subtitle),
@@ -291,7 +230,10 @@ fun SettingsScreen(
                                 viewModel.onEvent(SettingsEvent.SetHapticsEnabled(it))
                             },
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(
+                            color = semanticColors.hairlineBorder,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_sound_title),
                             subtitle = stringResource(R.string.settings_sound_subtitle),
@@ -310,24 +252,22 @@ fun SettingsScreen(
 
             item(key = "section_reminders_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                 ) {
                     Column {
-                        val anyNotificationFeatureOn =
-                            prefs.reminderEnabled ||
-                                prefs.recapEnabled ||
-                                (prefs.budgetAlertEnabled && prefs.monthlyBudget != null)
                         if (
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             !notifPermissionGranted &&
-                            anyNotificationFeatureOn
+                            prefs.reminderEnabled
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                color = semanticColors.accentBlueTint,
                             ) {
                                 FlowRow(
                                     modifier =
@@ -341,18 +281,24 @@ fun SettingsScreen(
                                     Text(
                                         text = stringResource(R.string.settings_notif_permission_banner),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                     TextButton(
                                         onClick = { openNotificationSettings(context) },
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     ) {
-                                        Text(openSettingsLabel)
+                                        Text(
+                                            text = openSettingsLabel,
+                                            color = semanticColors.accentBlue,
+                                        )
                                     }
                                 }
                             }
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            HorizontalDivider(
+                                color = semanticColors.hairlineBorder,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
                         }
 
                         val reminderTimeText = formatMinuteOfDay(prefs.reminderMinuteOfDay)
@@ -390,14 +336,11 @@ fun SettingsScreen(
                                 prefs.reminderEnabled &&
                                     prefs.reminderState.status != ReminderStatus.STOPPED,
                             onCheckedChange = { enabled ->
-                                requestToggleWithPermission(
-                                    PendingNotificationTarget.DAILY_REMINDER,
-                                    enabled,
-                                )
+                                requestDailyReminderToggle(enabled)
                             },
                             onRowClick =
                                 if (canPickReminderTime) {
-                                    { activeTimePickerName = ActiveTimePicker.DAILY_REMINDER.name }
+                                    { showReminderTimePicker = true }
                                 } else {
                                     null
                                 },
@@ -419,13 +362,19 @@ fun SettingsScreen(
                                             suggestedStr,
                                         ),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = semanticColors.accentBlue,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilledTonalButton(
                                         onClick = {
                                             viewModel.onEvent(SettingsEvent.ApplyAdaptiveReminderTime)
                                         },
+                                        shape = CtaShape,
+                                        colors =
+                                            ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = semanticColors.accentBlueTint,
+                                                contentColor = semanticColors.accentBlue,
+                                            ),
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     ) {
                                         Text(
@@ -449,59 +398,10 @@ fun SettingsScreen(
                             }
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-
-                        val recapTimeText = formatMinuteOfDay(prefs.recapMinuteOfDay)
-                        val recapSubtitle =
-                            when {
-                                prefs.recapAutoStopped && !prefs.recapEnabled -> {
-                                    stringResource(R.string.settings_weekly_recap_stopped)
-                                }
-
-                                prefs.recapEnabled -> {
-                                    stringResource(
-                                        R.string.settings_weekly_recap_time_format,
-                                        recapTimeText,
-                                    )
-                                }
-
-                                else -> {
-                                    stringResource(R.string.settings_weekly_recap_off)
-                                }
-                            }
-                        SettingsSwitchRow(
-                            title = stringResource(R.string.settings_weekly_recap_title),
-                            subtitle = recapSubtitle,
-                            checked = prefs.recapEnabled,
-                            onCheckedChange = { enabled ->
-                                requestToggleWithPermission(
-                                    PendingNotificationTarget.WEEKLY_RECAP,
-                                    enabled,
-                                )
-                            },
-                            onRowClick =
-                                if (prefs.recapEnabled) {
-                                    { activeTimePickerName = ActiveTimePicker.WEEKLY_RECAP.name }
-                                } else {
-                                    null
-                                },
+                        HorizontalDivider(
+                            color = semanticColors.hairlineBorder,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-
-                        SettingsSwitchRow(
-                            title = stringResource(R.string.settings_budget_alert_title),
-                            subtitle = stringResource(R.string.settings_budget_alert_subtitle),
-                            checked = prefs.budgetAlertEnabled,
-                            onCheckedChange = { enabled ->
-                                requestToggleWithPermission(
-                                    PendingNotificationTarget.BUDGET_ALERT,
-                                    enabled,
-                                )
-                            },
-                        )
-
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
                         SettingsActionRow(
                             title = stringResource(R.string.settings_battery_guide_title),
@@ -518,25 +418,29 @@ fun SettingsScreen(
 
             item(key = "section_data_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                 ) {
                     Column {
                         SettingsActionRow(
-                            title = stringResource(R.string.settings_manage_pockets),
-                            subtitle = stringResource(R.string.settings_pockets_subtitle),
-                            onClick = onOpenPockets,
+                            title = stringResource(R.string.settings_app_lock_title),
+                            subtitle =
+                                if (prefs.lockEnabled) {
+                                    stringResource(R.string.settings_app_lock_on)
+                                } else {
+                                    stringResource(R.string.settings_app_lock_off)
+                                },
+                            onClick = onOpenAppLock,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SettingsActionRow(
-                            title = stringResource(R.string.settings_manage_categories),
-                            subtitle = stringResource(R.string.settings_categories_subtitle),
-                            onClick = onOpenCategories,
+                        HorizontalDivider(
+                            color = semanticColors.hairlineBorder,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         val backupSubtitle =
                             prefs.lastBackupAtMillis?.let { ts ->
                                 val formatted =
@@ -550,18 +454,10 @@ fun SettingsScreen(
                             subtitle = backupSubtitle,
                             onClick = onOpenBackup,
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SettingsActionRow(
-                            title = stringResource(R.string.settings_app_lock_title),
-                            subtitle =
-                                if (prefs.lockEnabled) {
-                                    stringResource(R.string.settings_app_lock_on)
-                                } else {
-                                    stringResource(R.string.settings_app_lock_off)
-                                },
-                            onClick = onOpenAppLock,
+                        HorizontalDivider(
+                            color = semanticColors.hairlineBorder,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SettingsActionRow(
                             title = stringResource(R.string.settings_about_title),
                             subtitle =
@@ -572,7 +468,10 @@ fun SettingsScreen(
                             onClick = onOpenAboutLogs,
                         )
                         if (state.isDogfoodAvailable) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            HorizontalDivider(
+                                color = semanticColors.hairlineBorder,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
                             SettingsActionRow(
                                 title = stringResource(R.string.settings_dogfood_title),
                                 subtitle = stringResource(R.string.settings_dogfood_subtitle),
@@ -589,82 +488,28 @@ fun SettingsScreen(
         }
     }
 
-    if (showUnitDialog) {
-        UnitSelectionDialog(
-            currentUnit = prefs.unit,
-            onSelect = { unit ->
-                viewModel.onEvent(SettingsEvent.SetUnit(unit))
-                showUnitDialog = false
-            },
-            onDismiss = { showUnitDialog = false },
-        )
-    }
-
-    if (showBudgetDialog) {
-        MonthlyBudgetDialog(
-            currentBudget = prefs.monthlyBudget,
-            onSave = { budgetVnd ->
-                viewModel.onEvent(SettingsEvent.SaveBudget(budgetVnd))
-                showBudgetDialog = false
-                if (
-                    budgetVnd != null &&
-                    prefs.budgetAlertEnabled &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    !hasNotificationPermission(context)
-                ) {
-                    pendingPermissionTargetName = PendingNotificationTarget.BUDGET_ALERT.name
-                    showNotifRationale = true
-                }
-            },
-            onDismiss = { showBudgetDialog = false },
-        )
-    }
-
-    activeTimePicker?.let { target ->
-        val initialMinute =
-            if (target == ActiveTimePicker.DAILY_REMINDER) {
-                prefs.reminderMinuteOfDay
-            } else {
-                prefs.recapMinuteOfDay
-            }
+    if (showReminderTimePicker) {
         SettingsTimePickerDialog(
-            title =
-                if (target == ActiveTimePicker.DAILY_REMINDER) {
-                    stringResource(R.string.settings_reminder_time_title)
-                } else {
-                    stringResource(R.string.settings_recap_time_title)
-                },
-            initialMinuteOfDay = initialMinute,
+            title = stringResource(R.string.settings_reminder_time_title),
+            initialMinuteOfDay = prefs.reminderMinuteOfDay,
             onConfirm = { newMinute ->
-                when (target) {
-                    ActiveTimePicker.DAILY_REMINDER -> {
-                        viewModel.onEvent(SettingsEvent.SetReminderTime(newMinute))
-                    }
-
-                    ActiveTimePicker.WEEKLY_RECAP -> {
-                        viewModel.onEvent(SettingsEvent.SetRecapTime(newMinute))
-                    }
-                }
-                activeTimePickerName = null
+                viewModel.onEvent(SettingsEvent.SetReminderTime(newMinute))
+                showReminderTimePicker = false
             },
-            onDismiss = { activeTimePickerName = null },
+            onDismiss = { showReminderTimePicker = false },
         )
     }
 
     if (showNotifRationale) {
-        val rationaleBody =
-            if (pendingPermissionTarget == PendingNotificationTarget.BUDGET_ALERT) {
-                stringResource(R.string.stats_budget_notif_rationale_body)
-            } else {
-                stringResource(R.string.settings_notif_permission_rationale_body)
-            }
         AlertDialog(
             onDismissRequest = {
                 showNotifRationale = false
-                pendingPermissionTargetName = null
+                pendingPermissionEnable = false
             },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = CardShape,
             title = { Text(stringResource(R.string.settings_notif_permission_rationale_title)) },
-            text = { Text(rationaleBody) },
+            text = { Text(stringResource(R.string.settings_notif_permission_rationale_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -681,7 +526,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showNotifRationale = false
-                        pendingPermissionTargetName = null
+                        pendingPermissionEnable = false
                     },
                 ) {
                     Text(stringResource(R.string.pocket_cancel))
@@ -691,12 +536,71 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsUnitSelectorRow(
+    selectedUnit: AmountUnit,
+    onSelectUnit: (AmountUnit) -> Unit,
+) {
+    val semanticColors = LocalSemanticColors.current
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_unit_title),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val options =
+                listOf(
+                    AmountUnit.K to R.string.settings_unit_k,
+                    AmountUnit.D to R.string.settings_unit_d,
+                )
+            options.forEach { (unit, labelRes) ->
+                val isSelected = selectedUnit == unit
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectUnit(unit) },
+                    label = { Text(stringResource(labelRes)) },
+                    shape = PillShape,
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = semanticColors.accentBlueTint,
+                            selectedLabelColor = semanticColors.accentBlue,
+                        ),
+                    border =
+                        FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = semanticColors.hairlineBorder,
+                            selectedBorderColor = semanticColors.accentBlueBorder,
+                            borderWidth = 1.dp,
+                            selectedBorderWidth = 1.dp,
+                        ),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionHeader(title: String) {
+    val semanticColors = LocalSemanticColors.current
     Text(
         text = title,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = semanticColors.accentBlue,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -783,55 +687,6 @@ private fun SettingsSwitchRow(
     }
 }
 
-@Composable
-private fun UnitSelectionDialog(
-    currentUnit: AmountUnit,
-    onSelect: (AmountUnit) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_unit_title)) },
-        text = {
-            Column {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable { onSelect(AmountUnit.K) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = currentUnit == AmountUnit.K,
-                        onClick = { onSelect(AmountUnit.K) },
-                    )
-                    Text(stringResource(R.string.settings_unit_k))
-                }
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable { onSelect(AmountUnit.D) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = currentUnit == AmountUnit.D,
-                        onClick = { onSelect(AmountUnit.D) },
-                    )
-                    Text(stringResource(R.string.settings_unit_d))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsTimePickerDialog(
@@ -849,6 +704,8 @@ private fun SettingsTimePickerDialog(
         )
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = CardShape,
         title = { Text(title) },
         text = {
             TimePicker(state = pickerState)

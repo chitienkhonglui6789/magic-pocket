@@ -1,21 +1,25 @@
 package com.magicpocket.app.platform.lock
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,12 +36,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.magicpocket.app.R
+import com.magicpocket.app.ui.theme.CtaShape
+import com.magicpocket.app.ui.theme.LocalSemanticColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -76,9 +83,11 @@ fun AppLockGateScreen(
         }
     }
 
+    val semanticColors = LocalSemanticColors.current
+
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+        color = semanticColors.entryBackground,
     ) {
         Column(
             modifier =
@@ -92,13 +101,15 @@ fun AppLockGateScreen(
             Icon(
                 painter = painterResource(R.drawable.ic_lock),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = semanticColors.accentBlue,
                 modifier = Modifier.size(48.dp),
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.lock_gate_title),
                 style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -135,6 +146,18 @@ fun AppLockGateScreen(
                             null
                         },
                     singleLine = true,
+                    shape = CtaShape,
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = semanticColors.accentBlue,
+                            unfocusedBorderColor = semanticColors.hairlineBorder,
+                            focusedContainerColor = semanticColors.entryBackground,
+                            unfocusedContainerColor = semanticColors.entryBackground,
+                            focusedLabelColor = semanticColors.accentBlue,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            cursorColor = semanticColors.accentBlue,
+                            errorBorderColor = MaterialTheme.colorScheme.error,
+                        ),
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -144,9 +167,24 @@ fun AppLockGateScreen(
                 Button(
                     onClick = { submitPin() },
                     enabled = pinInput.length in 4..6 && !verifying,
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = CtaShape,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = semanticColors.ctaContainer,
+                            contentColor = semanticColors.ctaContent,
+                            disabledContainerColor = semanticColors.ctaDisabledContainer,
+                            disabledContentColor = semanticColors.ctaDisabledContent,
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp),
                 ) {
-                    Text(stringResource(R.string.lock_gate_unlock_btn))
+                    Text(
+                        text = stringResource(R.string.lock_gate_unlock_btn),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
 
@@ -154,14 +192,33 @@ fun AppLockGateScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = onRequestBiometric,
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = CtaShape,
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor = semanticColors.entryBackground,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
                 ) {
-                    Text(stringResource(R.string.lock_gate_biometric_btn))
+                    Text(
+                        text = stringResource(R.string.lock_gate_biometric_btn),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            TextButton(onClick = onOpenQuickAddLockedMode) {
+            TextButton(
+                onClick = onOpenQuickAddLockedMode,
+                colors =
+                    ButtonDefaults.textButtonColors(
+                        contentColor = semanticColors.accentBlue,
+                    ),
+            ) {
                 Text(stringResource(R.string.lock_gate_quick_add_btn))
             }
         }

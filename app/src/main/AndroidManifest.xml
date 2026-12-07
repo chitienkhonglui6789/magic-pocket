@@ -40,13 +40,7 @@
                     android:host="add"
                     android:scheme="magicpocket" />
                 <data
-                    android:host="overview"
-                    android:scheme="magicpocket" />
-                <data
-                    android:host="recap"
-                    android:scheme="magicpocket" />
-                <data
-                    android:host="categorize"
+                    android:host="pockets"
                     android:scheme="magicpocket" />
             </intent-filter>
 
@@ -76,10 +70,6 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-
-        <receiver
-            android:name=".platform.notification.NoSpendReceiver"
-            android:exported="false" />
 
         <receiver
             android:name=".platform.worker.SystemEventReceiver"

@@ -3,15 +3,17 @@ package com.magicpocket.data.db
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.magicpocket.data.db.entity.PocketEntity
-import com.magicpocket.data.repository.CategoryRepositoryImpl
-import com.magicpocket.data.repository.DayMarkRepositoryImpl
+import com.magicpocket.data.db.entity.TransactionEntity
 import com.magicpocket.data.repository.PocketRepositoryImpl
 import com.magicpocket.data.repository.TransactionRepositoryImpl
 import com.magicpocket.data.testutil.DataTestClock
+import com.magicpocket.domain.model.AppError
 import com.magicpocket.domain.model.AppResult
-import com.magicpocket.domain.model.CategoryKind
+import com.magicpocket.domain.model.ConflictError
 import com.magicpocket.domain.model.Money
+import com.magicpocket.domain.model.Pocket
 import com.magicpocket.domain.model.PocketKind
+import com.magicpocket.domain.model.PocketMonthlySummary
 import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionFilter
 import com.magicpocket.domain.model.TransactionType
@@ -26,7 +28,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.time.ZoneId
@@ -36,9 +37,7 @@ class MagicPocketDatabaseTest {
     private lateinit var clock: DataTestClock
     private lateinit var database: MagicPocketDatabase
     private lateinit var pocketRepo: PocketRepositoryImpl
-    private lateinit var categoryRepo: CategoryRepositoryImpl
     private lateinit var txnRepo: TransactionRepositoryImpl
-    private lateinit var dayMarkRepo: DayMarkRepositoryImpl
 
     @Before
     fun setUp() {
@@ -46,15 +45,7 @@ class MagicPocketDatabaseTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = MagicPocketDatabase.createInMemory(context, clock)
         pocketRepo = PocketRepositoryImpl(database, database.pocketDao())
-        categoryRepo = CategoryRepositoryImpl(database, database.categoryDao(), database.transactionDao())
-        dayMarkRepo = DayMarkRepositoryImpl(database.dayMarkDao())
-        txnRepo =
-            TransactionRepositoryImpl(
-                database = database,
-                transactionDao = database.transactionDao(),
-                categoryDao = database.categoryDao(),
-                dayMarkDao = database.dayMarkDao(),
-            )
+        txnRepo = TransactionRepositoryImpl(transactionDao = database.transactionDao())
     }
 
     @After
@@ -63,7 +54,7 @@ class MagicPocketDatabaseTest {
     }
 
     @Test
-    fun `database callback seeds default pocket and 10 expense plus 3 income categories`() =
+    fun `database callback seeds only default Tien mat pocket and no legacy tables`() =
         runTest {
             val pockets = pocketRepo.observeAllWithBalances().first()
             assertEquals(1, pockets.size)
@@ -71,17 +62,22 @@ class MagicPocketDatabaseTest {
             assertEquals(PocketKind.CASH, pockets[0].pocket.kind)
             assertEquals(Money.ZERO, pockets[0].balance)
 
-            val expenseCategories = categoryRepo.observeVisible(CategoryKind.EXPENSE).first()
-            val incomeCategories = categoryRepo.observeVisible(CategoryKind.INCOME).first()
-            assertEquals(10, expenseCategories.size)
-            assertEquals(3, incomeCategories.size)
-            assertEquals("Ăn uống", expenseCategories.first().name)
-            assertEquals("Khác", expenseCategories.last().name)
-            assertEquals("Lương", incomeCategories.first().name)
+            val tableNames = mutableSetOf<String>()
+            database.openHelper.readableDatabase
+                .query("SELECT name FROM sqlite_master WHERE type = 'table'")
+                .use { cursor ->
+                    while (cursor.moveToNext()) {
+                        tableNames += cursor.getString(0)
+                    }
+                }
+            assertTrue("pocket" in tableNames)
+            assertTrue("txn" in tableNames)
+            assertTrue("category" !in tableNames)
+            assertTrue("day_mark" !in tableNames)
         }
 
     @Test
-    fun `computed pocket balances and period stats reflect all transaction types accurately`() =
+    fun `computed pocket balances and monthly summaries reflect v2 types and exclude adjustments`() =
         runTest {
             val bankId =
                 database.pocketDao().insert(
@@ -97,133 +93,61 @@ class MagicPocketDatabaseTest {
             val cashId = 1L
             val now = clock.nowMillis()
 
-            // Cash: 0 + 1_000_000 (INCOME) - 250_000 (EXPENSE) + 400_000 (in TRANSFER) + 100_000 (+ADJ) - 50_000 (-ADJ) = 1_200_000
-            // Bank: 5_000_000 - 400_000 (out TRANSFER) = 4_600_000
+            // Cash: 0 + 1_000_000 (INCOME) - 250_000 (EXPENSE) - 150_000 (EXPENSE) + 100_000 (+ADJ) - 50_000 (-ADJ)
+            //     = 650_000
+            // Bank: 5_000_000 - 400_000 (-ADJ) + 2_000_000 (INCOME) = 6_600_000
             val txns =
                 listOf(
-                    Transaction(
-                        0L,
-                        TransactionType.INCOME,
-                        Money(1_000_000L),
-                        11L,
-                        cashId,
-                        null,
-                        "Thưởng",
-                        now,
-                        now,
-                        now,
-                    ),
-                    Transaction(
-                        0L,
-                        TransactionType.EXPENSE,
-                        Money(250_000L),
-                        1L,
-                        cashId,
-                        null,
-                        "Ăn trưa",
-                        now,
-                        now,
-                        now,
-                    ),
-                    Transaction(
-                        0L,
-                        TransactionType.EXPENSE,
-                        Money(150_000L),
-                        null,
-                        cashId,
-                        null,
-                        "Chưa phân loại",
-                        now,
-                        now,
-                        now,
-                    ),
-                    Transaction(
-                        0L,
-                        TransactionType.TRANSFER,
-                        Money(400_000L),
-                        null,
-                        bankId,
-                        cashId,
-                        "Rút tiền",
-                        now,
-                        now,
-                        now,
-                    ),
-                    Transaction(
-                        0L,
-                        TransactionType.ADJUSTMENT,
-                        Money(100_000L),
-                        null,
-                        cashId,
-                        null,
-                        "Kiểm+",
-                        now,
-                        now,
-                        now,
-                    ),
-                    Transaction(
-                        0L,
-                        TransactionType.ADJUSTMENT,
-                        Money(-50_000L),
-                        null,
-                        cashId,
-                        null,
-                        "Kiểm-",
-                        now,
-                        now,
-                        now,
-                    ),
+                    Transaction(0L, TransactionType.INCOME, Money(1_000_000L), cashId, "Thưởng", now, now, now),
+                    Transaction(0L, TransactionType.EXPENSE, Money(250_000L), cashId, "Ăn trưa", now, now, now),
+                    Transaction(0L, TransactionType.EXPENSE, Money(150_000L), cashId, "Cà phê", now, now, now),
+                    Transaction(0L, TransactionType.ADJUSTMENT, Money(100_000L), cashId, "Kiểm+", now, now, now),
+                    Transaction(0L, TransactionType.ADJUSTMENT, Money(-50_000L), cashId, "Kiểm-", now, now, now),
+                    Transaction(0L, TransactionType.ADJUSTMENT, Money(-400_000L), bankId, "Điều chỉnh", now, now, now),
+                    Transaction(0L, TransactionType.INCOME, Money(2_000_000L), bankId, "Lương", now, now, now),
                 )
             txns.forEach { assertTrue(txnRepo.insert(it) is AppResult.Success) }
 
-            // Cash balance = 1_200_000 - 150_000 = 1_050_000
-            assertEquals(Money(1_050_000L), pocketRepo.getBalanceById(cashId))
-            assertEquals(Money(4_600_000L), pocketRepo.getBalanceById(bankId))
+            assertEquals(Money(650_000L), pocketRepo.getBalanceById(cashId))
+            assertEquals(Money(6_600_000L), pocketRepo.getBalanceById(bankId))
 
             val (start, end) = TimeBounds.monthRangeMillis(YearMonth.of(2026, 3), clock.zoneId())
             val periodTotals = txnRepo.getPeriodTotals(start, end)
-            // Excludes TRANSFER & ADJUSTMENT
             assertEquals(Money(400_000L), periodTotals.expense)
-            assertEquals(Money(1_000_000L), periodTotals.income)
+            assertEquals(Money(3_000_000L), periodTotals.income)
 
-            val totalsRows =
-                database
-                    .transactionDao()
-                    .observeTotals(
-                        start,
-                        end,
-                    ).first()
-                    .associate { it.type to it.total }
-            assertEquals(400_000L, totalsRows[TransactionType.EXPENSE.name])
-            assertEquals(1_000_000L, totalsRows[TransactionType.INCOME.name])
-            assertEquals(null, totalsRows[TransactionType.TRANSFER.name])
-            assertEquals(null, totalsRows[TransactionType.ADJUSTMENT.name])
+            val summaries = txnRepo.observePocketMonthlySummaries(start, end).first()
+            assertEquals(
+                setOf(
+                    PocketMonthlySummary(cashId, incomeTotal = Money(1_000_000L), expenseTotal = Money(400_000L)),
+                    PocketMonthlySummary(bankId, incomeTotal = Money(2_000_000L), expenseTotal = Money.ZERO),
+                ),
+                summaries.toSet(),
+            )
 
-            val categorySpend = database.transactionDao().observeCategorySpend(start, end).first()
-            assertEquals(2, categorySpend.size)
-            assertEquals(1L, categorySpend[0].categoryId)
-            assertEquals(250_000L, categorySpend[0].total)
-            assertEquals(null, categorySpend[1].categoryId)
-            assertEquals(150_000L, categorySpend[1].total)
+            assertEquals(
+                PocketMonthlySummary(cashId, incomeTotal = Money(1_000_000L), expenseTotal = Money(400_000L)),
+                txnRepo.observePocketMonthlySummary(cashId, start, end).first(),
+            )
+            assertEquals(
+                PocketMonthlySummary(bankId, incomeTotal = Money(2_000_000L), expenseTotal = Money.ZERO),
+                txnRepo.observePocketMonthlySummary(bankId, start, end).first(),
+            )
         }
 
     @Test
-    fun `observeRecordedEpochDays converts timestamps using injected ZoneId and unions dayMarks`() =
+    fun `month summaries and period queries respect Asia_Ho_Chi_Minh 23_59_59 boundary`() =
         runTest {
             val hcm = ZoneId.of("Asia/Ho_Chi_Minh")
-            val utc = ZoneId.of("UTC")
-
-            // 2026-03-31 23:30:00+07:00 == 2026-03-31 16:30:00Z (same day in both)
-            val lateMarch =
+            val lastMilliMarch =
                 LocalDateTime
-                    .of(2026, 3, 31, 23, 30)
+                    .of(2026, 3, 31, 23, 59, 59, 999_000_000)
                     .atZone(hcm)
                     .toInstant()
                     .toEpochMilli()
-            // 2026-04-01 01:00:00+07:00 == 2026-03-31 18:00:00Z (Apr 1 in HCM, Mar 31 in UTC!)
-            val afterMidnightHcm =
+            val firstMilliApril =
                 LocalDateTime
-                    .of(2026, 4, 1, 1, 0)
+                    .of(2026, 4, 1, 0, 0, 0, 0)
                     .atZone(hcm)
                     .toInstant()
                     .toEpochMilli()
@@ -232,81 +156,58 @@ class MagicPocketDatabaseTest {
                 Transaction(
                     0L,
                     TransactionType.EXPENSE,
-                    Money(20_000L),
+                    Money(45_000L),
                     1L,
-                    1L,
-                    null,
-                    null,
-                    lateMarch,
-                    lateMarch,
-                    lateMarch,
+                    "cuối tháng 3",
+                    lastMilliMarch,
+                    lastMilliMarch,
+                    lastMilliMarch,
                 ),
             )
             txnRepo.insert(
                 Transaction(
                     0L,
-                    TransactionType.EXPENSE,
-                    Money(30_000L),
+                    TransactionType.INCOME,
+                    Money(1_200_000L),
                     1L,
-                    1L,
-                    null,
-                    null,
-                    afterMidnightHcm,
-                    afterMidnightHcm,
-                    afterMidnightHcm,
+                    "đầu tháng 4",
+                    firstMilliApril,
+                    firstMilliApril,
+                    firstMilliApril,
                 ),
             )
 
-            // Add NO_SPEND day mark on 2026-04-02
-            val apr2EpochDay = LocalDate.of(2026, 4, 2).toEpochDay()
-            dayMarkRepo.setNoSpend(apr2EpochDay, clock.nowMillis())
+            val (marStart, marEnd) = TimeBounds.monthRangeMillis(YearMonth.of(2026, 3), hcm)
+            val (aprStart, aprEnd) = TimeBounds.monthRangeMillis(YearMonth.of(2026, 4), hcm)
 
-            val rangeStart =
-                LocalDate
-                    .of(2026, 3, 30)
-                    .atStartOfDay(hcm)
-                    .toInstant()
-                    .toEpochMilli()
-            val rangeEnd =
-                LocalDate
-                    .of(2026, 4, 5)
-                    .atStartOfDay(hcm)
-                    .toInstant()
-                    .toEpochMilli()
-
-            val hcmDays = txnRepo.observeRecordedEpochDays(rangeStart, rangeEnd, hcm).first()
+            val marTxns = txnRepo.observeByPocketAndPeriod(1L, marStart, marEnd).first()
+            assertEquals(1, marTxns.size)
+            assertEquals("cuối tháng 3", marTxns.first().note)
             assertEquals(
-                setOf(
-                    LocalDate.of(2026, 3, 31).toEpochDay(),
-                    LocalDate.of(2026, 4, 1).toEpochDay(),
-                    apr2EpochDay,
-                ),
-                hcmDays,
+                PocketMonthlySummary(1L, incomeTotal = Money.ZERO, expenseTotal = Money(45_000L)),
+                txnRepo.observePocketMonthlySummary(1L, marStart, marEnd).first(),
             )
 
-            val utcDays = txnRepo.observeRecordedEpochDays(rangeStart, rangeEnd, utc).first()
+            val aprTxns = txnRepo.observeByPocketAndPeriod(1L, aprStart, aprEnd).first()
+            assertEquals(1, aprTxns.size)
+            assertEquals("đầu tháng 4", aprTxns.first().note)
             assertEquals(
-                setOf(
-                    LocalDate.of(2026, 3, 31).toEpochDay(),
-                    apr2EpochDay,
-                ),
-                utcDays,
+                PocketMonthlySummary(1L, incomeTotal = Money(1_200_000L), expenseTotal = Money.ZERO),
+                txnRepo.observePocketMonthlySummary(1L, aprStart, aprEnd).first(),
             )
         }
 
     @Test
-    fun `observeFiltered paginates 5000 rows cleanly and quickly`() =
+    fun `observeFiltered paginates 5000 rows in single pocket and searches note and amount shorthands`() =
         runTest {
             val baseMillis = clock.nowMillis()
             val entities =
                 (1..5_000).map { i ->
-                    com.magicpocket.data.db.entity.TransactionEntity(
+                    TransactionEntity(
                         id = i.toLong(),
-                        type = TransactionType.EXPENSE.name,
-                        amount = (i * 1_000L),
-                        categoryId = if (i % 5 == 0) null else 1L,
+                        type = if (i % 10 == 0) TransactionType.INCOME.name else TransactionType.EXPENSE.name,
+                        amount = i * 1_000L,
                         pocketId = 1L,
-                        toPocketId = null,
                         note = if (i % 2 == 0) "cà phê #$i" else "cơm #$i",
                         occurredAt = baseMillis + i * 1_000L,
                         createdAt = baseMillis + i * 1_000L,
@@ -316,57 +217,71 @@ class MagicPocketDatabaseTest {
             database.transactionDao().insertAll(entities)
 
             val startNs = System.nanoTime()
-            val page1 = txnRepo.observeFiltered(TransactionFilter(), limit = 50, offset = 0).first()
-            val page2 = txnRepo.observeFiltered(TransactionFilter(), limit = 50, offset = 50).first()
-            val uncatPage =
+            val page1 =
+                txnRepo
+                    .observeFiltered(TransactionFilter(pocketId = 1L), limit = 80, offset = 0)
+                    .first()
+            val page2 =
+                txnRepo
+                    .observeFiltered(TransactionFilter(pocketId = 1L), limit = 80, offset = 80)
+                    .first()
+            val incomeOnly =
                 txnRepo
                     .observeFiltered(
-                        TransactionFilter(uncategorizedOnly = true),
-                        limit = 100,
+                        TransactionFilter(pocketId = 1L, type = TransactionType.INCOME),
+                        limit = 50,
+                        offset = 0,
+                    ).first()
+            val shorthandSearch =
+                txnRepo
+                    .observeFiltered(
+                        TransactionFilter(pocketId = 1L, query = "25k"),
+                        limit = 20,
+                        offset = 0,
+                    ).first()
+            val noteSearch =
+                txnRepo
+                    .observeFiltered(
+                        TransactionFilter(pocketId = 1L, query = "cà phê #5000"),
+                        limit = 20,
                         offset = 0,
                     ).first()
             val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
-            assertEquals(50, page1.size)
+            assertEquals(80, page1.size)
             assertEquals(5_000L, page1.first().id)
-            assertEquals(4_951L, page1.last().id)
-            assertEquals(50, page2.size)
-            assertEquals(4_950L, page2.first().id)
-            assertEquals(100, uncatPage.size)
-            assertTrue(uncatPage.all { it.categoryId == null })
+            assertEquals(4_921L, page1.last().id)
+            assertEquals(80, page2.size)
+            assertEquals(4_920L, page2.first().id)
+            assertEquals(50, incomeOnly.size)
+            assertTrue(incomeOnly.all { it.type == TransactionType.INCOME })
+            assertTrue(shorthandSearch.any { it.amount == Money(25_000L) })
+            assertEquals(listOf(5_000L), noteSearch.map { it.id })
             assertTrue("Expected paginated query < 2000ms, took ${elapsedMs}ms", elapsedMs < 2_000L)
         }
 
     @Test
-    fun `pocketRepository protects last active pocket on update archive delete and concurrent archival`() =
+    fun `pocketRepository protects last active pocket on update archive delete and prevents deleting used pocket`() =
         runTest {
             val onlyPocket = pocketRepo.getById(1L)!!
             val updateArchiveRes = pocketRepo.update(onlyPocket.copy(isArchived = true))
-            assertTrue(updateArchiveRes is AppResult.Failure)
             assertEquals(
-                com.magicpocket.domain.model.AppError.Conflict(
-                    com.magicpocket.domain.model.ConflictError.CANNOT_ARCHIVE_LAST_POCKET,
-                ),
+                AppError.Conflict(ConflictError.CANNOT_ARCHIVE_LAST_POCKET),
                 (updateArchiveRes as AppResult.Failure).error,
             )
             assertEquals(
-                com.magicpocket.domain.model.AppError.Conflict(
-                    com.magicpocket.domain.model.ConflictError.CANNOT_ARCHIVE_LAST_POCKET,
-                ),
+                AppError.Conflict(ConflictError.CANNOT_ARCHIVE_LAST_POCKET),
                 (pocketRepo.archive(1L) as AppResult.Failure).error,
             )
             assertEquals(
-                com.magicpocket.domain.model.AppError.Conflict(
-                    com.magicpocket.domain.model.ConflictError.CANNOT_ARCHIVE_LAST_POCKET,
-                ),
+                AppError.Conflict(ConflictError.CANNOT_ARCHIVE_LAST_POCKET),
                 (pocketRepo.deleteIfUnused(1L) as AppResult.Failure).error,
             )
 
-            // Add a second pocket and try concurrent/sequential archival of both
             val p2 =
                 (
                     pocketRepo.insert(
-                        com.magicpocket.domain.model.Pocket(
+                        Pocket(
                             id = 0L,
                             name = "Ngân hàng",
                             kind = PocketKind.BANK,
@@ -378,6 +293,25 @@ class MagicPocketDatabaseTest {
                     ) as AppResult.Success
                 ).value
 
+            // Used pocket cannot be deleted
+            txnRepo.insert(
+                Transaction(
+                    0L,
+                    TransactionType.EXPENSE,
+                    Money(10_000L),
+                    p2.id,
+                    null,
+                    clock.nowMillis(),
+                    clock.nowMillis(),
+                    clock.nowMillis(),
+                ),
+            )
+            assertEquals(
+                AppError.Conflict(ConflictError.POCKET_HAS_TRANSACTIONS),
+                (pocketRepo.deleteIfUnused(p2.id) as AppResult.Failure).error,
+            )
+
+            // Last-active protection remains after archiving one pocket
             val firstArchive = pocketRepo.update(onlyPocket.copy(isArchived = true))
             val secondArchive = pocketRepo.update(p2.copy(isArchived = true))
             assertTrue(firstArchive is AppResult.Success)
@@ -386,7 +320,7 @@ class MagicPocketDatabaseTest {
         }
 
     @Test
-    fun `pocketDao left join balances handle archived empty negative adjustment transfers and 5000 rows`() =
+    fun `pocketDao left join balances handle archived empty negative adjustments and 5000 rows`() =
         runTest {
             val now = clock.nowMillis()
             val bankId =
@@ -426,16 +360,14 @@ class MagicPocketDatabaseTest {
             val txns =
                 buildList {
                     var id = 1L
-                    // 4996 expenses on cash (id=1) of 1_000 each -> -4_996_000
-                    for (i in 1..4_996) {
+                    // 4995 expenses on cash (id=1) of 1_000 each -> -4_995_000
+                    for (i in 1..4_995) {
                         add(
-                            com.magicpocket.data.db.entity.TransactionEntity(
+                            TransactionEntity(
                                 id = id++,
                                 type = TransactionType.EXPENSE.name,
                                 amount = 1_000L,
-                                categoryId = if (i % 10 == 0) null else 1L,
                                 pocketId = 1L,
-                                toPocketId = null,
                                 note = null,
                                 occurredAt = now + i,
                                 createdAt = now + i,
@@ -445,43 +377,49 @@ class MagicPocketDatabaseTest {
                     }
                     // Income on cash: +6_000_000
                     add(
-                        com.magicpocket.data.db.entity.TransactionEntity(
+                        TransactionEntity(
                             id = id++,
                             type = TransactionType.INCOME.name,
                             amount = 6_000_000L,
-                            categoryId = 11L,
                             pocketId = 1L,
-                            toPocketId = null,
                             note = null,
                             occurredAt = now,
                             createdAt = now,
                             updatedAt = now,
                         ),
                     )
-                    // Negative adjustment on cash: -104_000 -> cash net so far = 900_000
+                    // Negative adjustment on cash: -105_000
                     add(
-                        com.magicpocket.data.db.entity.TransactionEntity(
+                        TransactionEntity(
                             id = id++,
                             type = TransactionType.ADJUSTMENT.name,
-                            amount = -104_000L,
-                            categoryId = null,
+                            amount = -105_000L,
                             pocketId = 1L,
-                            toPocketId = null,
                             note = null,
                             occurredAt = now,
                             createdAt = now,
                             updatedAt = now,
                         ),
                     )
-                    // Transfer from bank to cash: 500_000 -> bank = 1_500_000, cash = 1_400_000
+                    // Two-sided adjustment representing moved 500_000 from bank to cash
                     add(
-                        com.magicpocket.data.db.entity.TransactionEntity(
+                        TransactionEntity(
                             id = id++,
-                            type = TransactionType.TRANSFER.name,
-                            amount = 500_000L,
-                            categoryId = null,
+                            type = TransactionType.ADJUSTMENT.name,
+                            amount = -500_000L,
                             pocketId = bankId,
-                            toPocketId = 1L,
+                            note = null,
+                            occurredAt = now,
+                            createdAt = now,
+                            updatedAt = now,
+                        ),
+                    )
+                    add(
+                        TransactionEntity(
+                            id = id++,
+                            type = TransactionType.ADJUSTMENT.name,
+                            amount = 500_000L,
+                            pocketId = 1L,
                             note = null,
                             occurredAt = now,
                             createdAt = now,
@@ -490,13 +428,11 @@ class MagicPocketDatabaseTest {
                     )
                     // Negative adjustment on archived pocket: -50_000 -> archived = 250_000
                     add(
-                        com.magicpocket.data.db.entity.TransactionEntity(
+                        TransactionEntity(
                             id = id,
                             type = TransactionType.ADJUSTMENT.name,
                             amount = -50_000L,
-                            categoryId = null,
                             pocketId = archivedId,
-                            toPocketId = null,
                             note = null,
                             occurredAt = now,
                             createdAt = now,
@@ -522,15 +458,70 @@ class MagicPocketDatabaseTest {
             assertEquals(250_000L, database.pocketDao().getBalanceById(archivedId))
             assertEquals(750_000L, database.pocketDao().getBalanceById(emptyPocketId))
             assertNull(database.pocketDao().getBalanceById(999_999L))
+        }
 
-            val (start, end) = TimeBounds.monthRangeMillis(YearMonth.of(2026, 3), clock.zoneId())
-            val spendAggregates = txnRepo.getCategorySpend(start, end)
-            assertEquals(2, spendAggregates.size)
-            assertEquals(1L, spendAggregates[0].categoryId)
-            assertEquals(Money(4_497_000L), spendAggregates[0].total)
-            assertEquals(4_497, spendAggregates[0].count)
-            assertEquals(null, spendAggregates[1].categoryId)
-            assertEquals(Money(499_000L), spendAggregates[1].total)
-            assertEquals(499, spendAggregates[1].count)
+    @Test
+    fun `observeFiltered searches 1_5tr shorthand 120k shorthand and escapes LIKE wildcards`() =
+        runTest {
+            val now = clock.nowMillis()
+            database.transactionDao().insertAll(
+                listOf(
+                    TransactionEntity(1L, TransactionType.INCOME.name, 1_500_000L, 1L, "thưởng", now, now, now),
+                    TransactionEntity(
+                        2L,
+                        TransactionType.EXPENSE.name,
+                        120_000L,
+                        1L,
+                        "bún chả",
+                        now - 1_000L,
+                        now,
+                        now,
+                    ),
+                    TransactionEntity(
+                        3L,
+                        TransactionType.EXPENSE.name,
+                        50_000L,
+                        1L,
+                        "giảm 100% vé",
+                        now - 2_000L,
+                        now,
+                        now,
+                    ),
+                    TransactionEntity(
+                        4L,
+                        TransactionType.EXPENSE.name,
+                        60_000L,
+                        1L,
+                        "giảm 100k vé",
+                        now - 3_000L,
+                        now,
+                        now,
+                    ),
+                ),
+            )
+
+            val trResults = txnRepo.observeFiltered(TransactionFilter(pocketId = 1L, query = "1.5tr"), 20, 0).first()
+            assertEquals(listOf(1L), trResults.map { it.id })
+
+            val commaTrResults =
+                txnRepo
+                    .observeFiltered(
+                        TransactionFilter(pocketId = 1L, query = "1,5tr"),
+                        20,
+                        0,
+                    ).first()
+            assertEquals(listOf(1L), commaTrResults.map { it.id })
+
+            val kResults = txnRepo.observeFiltered(TransactionFilter(pocketId = 1L, query = "120k"), 20, 0).first()
+            assertEquals(listOf(2L), kResults.map { it.id })
+
+            val percentResults =
+                txnRepo
+                    .observeFiltered(
+                        TransactionFilter(pocketId = 1L, query = "100%"),
+                        20,
+                        0,
+                    ).first()
+            assertEquals(listOf(3L), percentResults.map { it.id })
         }
 }

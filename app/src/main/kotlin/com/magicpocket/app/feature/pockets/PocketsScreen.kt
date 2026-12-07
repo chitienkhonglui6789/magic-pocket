@@ -1,5 +1,7 @@
 package com.magicpocket.app.feature.pockets
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -30,7 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,9 +41,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,41 +55,51 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magicpocket.app.R
 import com.magicpocket.app.ui.components.AppHapticType
-import com.magicpocket.app.ui.components.CategoryIcons
 import com.magicpocket.app.ui.components.EmptyState
 import com.magicpocket.app.ui.components.MoneyText
+import com.magicpocket.app.ui.components.PocketIcons
 import com.magicpocket.app.ui.components.asString
 import com.magicpocket.app.ui.components.rememberAppHapticPerformer
+import com.magicpocket.app.ui.theme.CardShape
+import com.magicpocket.app.ui.theme.KeypadKeyShape
+import com.magicpocket.app.ui.theme.LocalSemanticColors
+import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.Pocket
 import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.PocketWithBalance
+import com.magicpocket.domain.parser.MoneyFormatter
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PocketsScreen(
     viewModel: PocketsViewModel,
     snackbarHostState: SnackbarHostState,
-    onNavigateBack: () -> Unit,
+    onOpenPocketDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = rememberAppHapticPerformer()
+    val semanticColors = LocalSemanticColors.current
 
     val adjustedLabel = stringResource(R.string.pocket_adjust_saved)
     val undoLabel = stringResource(R.string.action_undo)
@@ -94,19 +108,26 @@ fun PocketsScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is PocketsEffect.ShowMessage -> {
-                    snackbarHostState.showSnackbar(effect.message.asString(context))
+                    val msg = effect.message.asString(context)
+                    launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(msg)
+                    }
                 }
 
                 is PocketsEffect.ShowAdjustmentUndoSnackbar -> {
-                    val result =
-                        snackbarHostState.showSnackbar(
-                            message = adjustedLabel,
-                            actionLabel = undoLabel,
-                            duration = SnackbarDuration.Short,
-                        )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        haptic.perform(AppHapticType.UNDO)
-                        viewModel.onEvent(PocketsEvent.UndoAdjustBalance(effect.transaction))
+                    launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result =
+                            snackbarHostState.showSnackbar(
+                                message = adjustedLabel,
+                                actionLabel = undoLabel,
+                                duration = SnackbarDuration.Short,
+                            )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            haptic.perform(AppHapticType.UNDO)
+                            viewModel.onEvent(PocketsEvent.UndoAdjustBalance(effect.transaction))
+                        }
                     }
                 }
             }
@@ -115,28 +136,27 @@ fun PocketsScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = semanticColors.listBackground,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.pockets_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                title = { Text(stringResource(R.string.nav_pockets)) },
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = semanticColors.listBackground,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                actions = {
+                    IconButton(
+                        onClick = { viewModel.onEvent(PocketsEvent.OpenAddDialog) },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_chevron_left),
-                            contentDescription = stringResource(R.string.cd_back),
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = stringResource(R.string.pockets_add),
                         )
                     }
                 },
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { viewModel.onEvent(PocketsEvent.OpenAddDialog) },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = stringResource(R.string.pockets_add),
-                )
-            }
         },
     ) { innerPadding ->
         if (state.activePockets.isEmpty() && state.archivedPockets.isEmpty()) {
@@ -153,53 +173,97 @@ fun PocketsScreen(
                     Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item(key = "month_selector") {
+                    MonthSelectorHeader(
+                        year = state.selectedMonth.year,
+                        month = state.selectedMonth.monthValue,
+                        canGoNext = state.canGoNextMonth,
+                        onPrevMonth = { viewModel.onEvent(PocketsEvent.PreviousMonth) },
+                        onNextMonth = { viewModel.onEvent(PocketsEvent.NextMonth) },
+                    )
+                }
+
+                item(key = "total_balance_header") {
+                    TotalBalanceHeaderRow(totalBalance = state.totalBalance)
+                }
+
                 itemsIndexed(
                     items = state.activePockets,
-                    key = { _, item -> "active_pocket_${item.pocket.id}" },
+                    key = { _, item -> "active_pocket_${item.item.pocket.id}" },
                 ) { index, item ->
-                    val hasTxns = state.hasTransactionsByPocketId[item.pocket.id] ?: true
+                    val pocketId = item.item.pocket.id
+                    val hasTxns = state.hasTransactionsByPocketId[pocketId] ?: true
                     val canArchiveOrDelete = state.activePockets.size > 1
                     ActivePocketCard(
-                        item = item,
+                        listItem = item,
                         canMoveUp = index > 0,
                         canMoveDown = index < state.activePockets.lastIndex,
                         canDelete = !hasTxns && canArchiveOrDelete,
                         canArchive = hasTxns && canArchiveOrDelete,
-                        onAdjustBalance = { viewModel.onEvent(PocketsEvent.OpenAdjustDialog(item)) },
-                        onEdit = { viewModel.onEvent(PocketsEvent.OpenEditDialog(item.pocket)) },
-                        onMoveUp = { viewModel.onEvent(PocketsEvent.MovePocketUp(item.pocket.id)) },
-                        onMoveDown = { viewModel.onEvent(PocketsEvent.MovePocketDown(item.pocket.id)) },
-                        onArchive = { viewModel.onEvent(PocketsEvent.ArchivePocket(item.pocket.id)) },
-                        onDelete = { viewModel.onEvent(PocketsEvent.DeletePocket(item.pocket.id)) },
+                        onClick = { onOpenPocketDetail(pocketId) },
+                        onAdjustBalance = { viewModel.onEvent(PocketsEvent.OpenAdjustDialog(item.item)) },
+                        onEdit = { viewModel.onEvent(PocketsEvent.OpenEditDialog(item.item.pocket)) },
+                        onMoveUp = { viewModel.onEvent(PocketsEvent.MovePocketUp(pocketId)) },
+                        onMoveDown = { viewModel.onEvent(PocketsEvent.MovePocketDown(pocketId)) },
+                        onArchive = { viewModel.onEvent(PocketsEvent.ArchivePocket(pocketId)) },
+                        onDelete = { viewModel.onEvent(PocketsEvent.DeletePocket(pocketId)) },
                     )
                 }
 
                 if (state.archivedPockets.isNotEmpty()) {
-                    item(key = "archived_header") {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.pockets_archived_section),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    item(key = "archived_toggle") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(role = Role.Button) {
+                                        viewModel.onEvent(PocketsEvent.ToggleArchivedExpanded)
+                                    }.padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.pockets_archived_toggle_format,
+                                        state.archivedPockets.size,
+                                    ),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier =
+                                    Modifier
+                                        .size(20.dp)
+                                        .rotate(if (state.isArchivedExpanded) 90f else 0f),
+                            )
+                        }
                     }
 
-                    itemsIndexed(
-                        items = state.archivedPockets,
-                        key = { _, item -> "archived_pocket_${item.pocket.id}" },
-                    ) { _, item ->
-                        ArchivedPocketCard(
-                            item = item,
-                            onUnarchive = { viewModel.onEvent(PocketsEvent.UnarchivePocket(item.pocket)) },
-                        )
+                    if (state.isArchivedExpanded) {
+                        itemsIndexed(
+                            items = state.archivedPockets,
+                            key = { _, item -> "archived_pocket_${item.pocket.id}" },
+                        ) { _, item ->
+                            ArchivedPocketCard(
+                                item = item,
+                                onClick = { onOpenPocketDetail(item.pocket.id) },
+                                onUnarchive = { viewModel.onEvent(PocketsEvent.UnarchivePocket(item.pocket)) },
+                            )
+                        }
                     }
                 }
 
                 item(key = "bottom_spacer") {
-                    Spacer(modifier = Modifier.height(72.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
@@ -232,14 +296,96 @@ fun PocketsScreen(
     }
 }
 
+@Composable
+internal fun MonthSelectorHeader(
+    year: Int,
+    month: Int,
+    canGoNext: Boolean,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onPrevMonth,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_left),
+                contentDescription = stringResource(R.string.cd_prev_month),
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.stats_month_title_format, month, year),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        IconButton(
+            onClick = onNextMonth,
+            enabled = canGoNext,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = stringResource(R.string.cd_next_month),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TotalBalanceHeaderRow(totalBalance: Money) {
+    val semanticColors = LocalSemanticColors.current
+    Surface(
+        shape = CardShape,
+        color = semanticColors.surfaceSecondary,
+        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        FlowRow(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.pockets_total_label),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            MoneyText(
+                money = totalBalance,
+                style = MaterialTheme.typography.titleMedium,
+                color =
+                    if (totalBalance.isNegative) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivePocketCard(
-    item: PocketWithBalance,
+    listItem: PocketListItem,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     canDelete: Boolean,
     canArchive: Boolean,
+    onClick: () -> Unit,
     onAdjustBalance: () -> Unit,
     onEdit: () -> Unit,
     onMoveUp: () -> Unit,
@@ -247,6 +393,8 @@ private fun ActivePocketCard(
     onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val item = listItem.item
+    val semanticColors = LocalSemanticColors.current
     var menuExpanded by remember { mutableStateOf(false) }
     val adjustLabel = stringResource(R.string.pocket_action_adjust)
     val editLabel = stringResource(R.string.pocket_action_edit)
@@ -303,22 +451,28 @@ private fun ActivePocketCard(
         }
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        onClick = onClick,
+        shape = CardShape,
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = MaterialTheme.colorScheme.surface,
             ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
         modifier =
             Modifier
                 .fillMaxWidth()
                 .semantics { customActions = a11yActions },
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
@@ -327,9 +481,9 @@ private fun ActivePocketCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        painter = painterResource(CategoryIcons.drawableForPocket(item.pocket.kind)),
+                        painter = painterResource(PocketIcons.drawableForPocket(item.pocket.kind)),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = semanticColors.accentBlue,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -338,9 +492,11 @@ private fun ActivePocketCard(
                             text = item.pocket.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = stringResource(CategoryIcons.labelForPocketKind(item.pocket.kind)),
+                            text = stringResource(PocketIcons.labelForPocketKind(item.pocket.kind)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -363,12 +519,19 @@ private fun ActivePocketCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilledTonalButton(
-                    onClick = onAdjustBalance,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(adjustLabel)
-                }
+                Text(
+                    text =
+                        stringResource(
+                            R.string.pockets_monthly_summary_format,
+                            MoneyFormatter.formatCompact(listItem.monthlyIncome),
+                            MoneyFormatter.formatCompact(listItem.monthlyExpense),
+                        ),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
 
                 Box {
                     IconButton(
@@ -385,6 +548,13 @@ private fun ActivePocketCard(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(adjustLabel) },
+                            onClick = {
+                                menuExpanded = false
+                                onAdjustBalance()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(editLabel) },
                             onClick = {
@@ -442,14 +612,19 @@ private fun ActivePocketCard(
 @Composable
 private fun ArchivedPocketCard(
     item: PocketWithBalance,
+    onClick: () -> Unit,
     onUnarchive: () -> Unit,
 ) {
+    val semanticColors = LocalSemanticColors.current
     Card(
-        shape = RoundedCornerShape(16.dp),
+        onClick = onClick,
+        shape = CardShape,
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
+                containerColor = MaterialTheme.colorScheme.surface,
             ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -483,11 +658,12 @@ private fun ArchivedPocketCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PocketEditorDialog(
+internal fun PocketEditorDialog(
     editingPocket: Pocket?,
     onSave: (name: String, kind: PocketKind, initialBalanceVnd: Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val semanticColors = LocalSemanticColors.current
     var name by rememberSaveable(editingPocket?.id) { mutableStateOf(editingPocket?.name.orEmpty()) }
     var kindName by rememberSaveable(editingPocket?.id) {
         mutableStateOf((editingPocket?.kind ?: PocketKind.CASH).name)
@@ -504,6 +680,8 @@ private fun PocketEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = CardShape,
         title = {
             Text(
                 if (editingPocket == null) {
@@ -539,10 +717,28 @@ private fun PocketEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PocketKind.entries.forEach { entry ->
+                        val isSelected = kind == entry
                         FilterChip(
-                            selected = kind == entry,
+                            selected = isSelected,
                             onClick = { kindName = entry.name },
-                            label = { Text(stringResource(CategoryIcons.labelForPocketKind(entry))) },
+                            label = { Text(stringResource(PocketIcons.labelForPocketKind(entry))) },
+                            shape = PillShape,
+                            colors =
+                                FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = semanticColors.accentBlueTint,
+                                    selectedLabelColor = semanticColors.accentBlue,
+                                ),
+                            border =
+                                FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = semanticColors.hairlineBorder,
+                                    selectedBorderColor = semanticColors.accentBlueBorder,
+                                    borderWidth = 1.dp,
+                                    selectedBorderWidth = 1.dp,
+                                ),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
@@ -587,6 +783,12 @@ private fun PocketEditorDialog(
                     )
                     FilledTonalButton(
                         onClick = { balanceText = toggleNumericSign(balanceText) },
+                        shape = KeypadKeyShape,
+                        colors =
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = semanticColors.surfaceSecondary,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier =
                             Modifier

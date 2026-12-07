@@ -26,6 +26,11 @@ object BackupChecksum {
             prettyPrint = false
         }
 
+    fun computeDataChecksum(data: BackupDataV2): String {
+        val element = dataJson.encodeToJsonElement(data)
+        return computeDataElementChecksum(element)
+    }
+
     fun computeDataChecksum(data: BackupDataV1): String {
         val element = dataJson.encodeToJsonElement(data)
         return computeDataElementChecksum(element)

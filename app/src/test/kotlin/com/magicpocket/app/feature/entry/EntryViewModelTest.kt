@@ -6,18 +6,14 @@ import com.magicpocket.app.di.ShortcutRefreshHook
 import com.magicpocket.app.di.WidgetRefreshHook
 import com.magicpocket.app.testutil.AppTestClock
 import com.magicpocket.app.testutil.AppTestFixtures
-import com.magicpocket.app.testutil.FakeAppCategoryRepository
-import com.magicpocket.app.testutil.FakeAppDayMarkRepository
 import com.magicpocket.app.testutil.FakeAppPocketRepository
 import com.magicpocket.app.testutil.FakeAppPreferencesRepository
 import com.magicpocket.app.testutil.FakeAppTransactionRepository
-import com.magicpocket.app.testutil.FakeBudgetAlertNotifier
 import com.magicpocket.app.testutil.FakeShortcutRefreshHook
 import com.magicpocket.app.testutil.FakeWidgetRefreshHook
 import com.magicpocket.app.testutil.MainDispatcherRule
 import com.magicpocket.app.ui.components.LastSavedDisplay
 import com.magicpocket.app.ui.components.UiText
-import com.magicpocket.domain.logic.CategorySuggester
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppPreferences
 import com.magicpocket.domain.model.AppResult
@@ -27,20 +23,17 @@ import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
 import com.magicpocket.domain.parser.KeypadToken
+import com.magicpocket.domain.parser.MoneyFormatter
 import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.usecase.AddTransaction
 import com.magicpocket.domain.usecase.DeleteTransaction
-import com.magicpocket.domain.usecase.RestoreDeletedTransaction
-import com.magicpocket.domain.usecase.ToggleNoSpendDay
 import com.magicpocket.domain.usecase.UpdateTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,33 +51,20 @@ class EntryViewModelTest {
     private lateinit var clock: AppTestClock
     private lateinit var txnRepo: FakeAppTransactionRepository
     private lateinit var pocketRepo: FakeAppPocketRepository
-    private lateinit var categoryRepo: FakeAppCategoryRepository
-    private lateinit var dayMarkRepo: FakeAppDayMarkRepository
     private lateinit var prefsRepo: FakeAppPreferencesRepository
     private lateinit var widgetHook: FakeWidgetRefreshHook
     private lateinit var shortcutHook: FakeShortcutRefreshHook
-    private lateinit var budgetNotifier: FakeBudgetAlertNotifier
 
     @Before
     fun setUp() {
         clock = AppTestClock()
         txnRepo = FakeAppTransactionRepository()
         pocketRepo = FakeAppPocketRepository(txnRepo)
-        categoryRepo = FakeAppCategoryRepository(txnRepo)
-        dayMarkRepo = FakeAppDayMarkRepository()
         prefsRepo = FakeAppPreferencesRepository()
         widgetHook = FakeWidgetRefreshHook()
         shortcutHook = FakeShortcutRefreshHook()
-        budgetNotifier = FakeBudgetAlertNotifier()
 
         pocketRepo.seed(listOf(AppTestFixtures.cashPocket, AppTestFixtures.bankPocket))
-        categoryRepo.seed(
-            listOf(
-                AppTestFixtures.foodCategory,
-                AppTestFixtures.coffeeCategory,
-                AppTestFixtures.salaryCategory,
-            ),
-        )
     }
 
     private fun createViewModel(
@@ -95,48 +75,101 @@ class EntryViewModelTest {
         widgetRefresh: WidgetRefreshHook = widgetHook,
         shortcutRefresh: ShortcutRefreshHook = shortcutHook,
     ): EntryViewModel {
-        val addTxn = AddTransaction(transactionRepo, pocketRepo, categoryRepo, preferencesRepo, clock)
-        val updateTxn = UpdateTransaction(transactionRepo, pocketRepo, categoryRepo, preferencesRepo, clock)
-        val deleteTxn = DeleteTransaction(transactionRepo, preferencesRepo, clock)
-        val restoreTxn = RestoreDeletedTransaction(transactionRepo, preferencesRepo, clock)
-        val toggleNoSpend = ToggleNoSpendDay(dayMarkRepo, preferencesRepo, clock)
+        val addTxn = AddTransaction(transactionRepo, pocketRepo, preferencesRepo, clock)
+        val updateTxn = UpdateTransaction(transactionRepo, pocketRepo, clock)
+        val deleteTxn = DeleteTransaction(transactionRepo)
         return EntryViewModel(
             args = args,
             isQuickAddLockedMode = lockedMode,
             addTransaction = addTxn,
             updateTransaction = updateTxn,
             deleteTransaction = deleteTxn,
-            restoreDeletedTransaction = restoreTxn,
-            toggleNoSpendDay = toggleNoSpend,
             pocketRepository = pocketRepo,
-            categoryRepository = categoryRepo,
             transactionRepository = transactionRepo,
-            dayMarkRepository = dayMarkRepo,
             preferencesRepository = preferencesRepo,
-            categorySuggester = CategorySuggester(),
             widgetRefreshHook = widgetRefresh,
             shortcutRefreshHook = shortcutRefresh,
-            budgetAlertNotifier = budgetNotifier,
             clock = clock,
         )
     }
 
     @Test
-    fun `fast capture loop saves transaction preserves date and pocket and supports undo`() =
+    fun `neutral start requires sign before save supports before or after digits and clears sign properly`() =
+        runTest {
+            val vm = createViewModel()
+            runCurrent()
+
+            // Cold start is neutral
+            assertNull(vm.uiState.value.selectedType)
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertFalse(vm.uiState.value.canSave)
+
+            // Typing "25" keeps selectedType == null and canSave == false
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            assertEquals("25", vm.uiState.value.rawAmount)
+            assertEquals(AmountParseResult.Valid(Money(25_000L)), vm.uiState.value.parseResult)
+            assertNull(vm.uiState.value.selectedType)
+            assertFalse(vm.uiState.value.canSave)
+
+            // Selecting EXPENSE after digits enables canSave and preserves "25"
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.SELECT_EXPENSE))
+            assertEquals(TransactionType.EXPENSE, vm.uiState.value.selectedType)
+            assertEquals("25", vm.uiState.value.rawAmount)
+            assertTrue(vm.uiState.value.canSave)
+
+            // Switching to INCOME immediately switches sign without losing digits
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.SELECT_INCOME))
+            assertEquals(TransactionType.INCOME, vm.uiState.value.selectedType)
+            assertEquals("25", vm.uiState.value.rawAmount)
+            assertTrue(vm.uiState.value.canSave)
+
+            // BACKSPACE deletes digits first, keeping selectedType until empty, then clears selectedType
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.BACKSPACE))
+            assertEquals("2", vm.uiState.value.rawAmount)
+            assertEquals(TransactionType.INCOME, vm.uiState.value.selectedType)
+
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.BACKSPACE))
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertEquals(TransactionType.INCOME, vm.uiState.value.selectedType)
+            assertFalse(vm.uiState.value.canSave)
+
+            // BACKSPACE on empty rawAmount resets selectedType to neutral null
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.BACKSPACE))
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertNull(vm.uiState.value.selectedType)
+
+            // Selecting sign BEFORE digits enables Save once digits are entered
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
+            assertEquals(TransactionType.EXPENSE, vm.uiState.value.selectedType)
+            assertFalse(vm.uiState.value.canSave)
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D4))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
+            assertEquals("40", vm.uiState.value.rawAmount)
+            assertTrue(vm.uiState.value.canSave)
+
+            // CLEAR resets both rawAmount and selectedType to neutral
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.CLEAR))
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertNull(vm.uiState.value.selectedType)
+            assertFalse(vm.uiState.value.canSave)
+        }
+
+    @Test
+    fun `fast capture loop saves resets to neutral preserves date and pocket and supports undo`() =
         runTest {
             val vm = createViewModel()
             runCurrent()
 
             vm.onEvent(EntryEvent.SelectPocket(2L))
-            vm.onEvent(EntryEvent.SelectCategory(2L))
             vm.onEvent(EntryEvent.UpdateNote("Cà phê sáng"))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             assertTrue(vm.uiState.value.canSave)
 
             vm.effects.test {
-                vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+                vm.onEvent(EntryEvent.Save)
                 runCurrent()
 
                 val feedback = awaitItem()
@@ -146,22 +179,29 @@ class EntryViewModelTest {
 
             assertEquals(1, txnRepo.countAll())
             val saved = txnRepo.snapshot().first()
+            assertEquals(TransactionType.EXPENSE, saved.type)
             assertEquals(Money(25_000L), saved.amount)
-            assertEquals(2L, saved.categoryId)
             assertEquals(2L, saved.pocketId)
             assertEquals("Cà phê sáng", saved.note)
             assertEquals(1, widgetHook.refreshCount)
             assertEquals(1, shortcutHook.refreshCount)
 
-            // Save & Continue resets expression/category/note while preserving pocket & showing LastSavedLine
+            // Save resets rawAmount, note, AND selectedType to neutral while preserving pocket & date
             val afterSave = vm.uiState.value
-            assertEquals("", afterSave.expression)
+            assertEquals("", afterSave.rawAmount)
+            assertNull(afterSave.selectedType)
+            assertFalse(afterSave.canSave)
             assertEquals(AmountParseResult.Empty, afterSave.parseResult)
-            assertNull(afterSave.selectedCategoryId)
             assertEquals("", afterSave.note)
             assertEquals(2L, afterSave.selectedPocketId)
             assertTrue(afterSave.lastSavedDisplay is LastSavedDisplay.TransactionSaved)
-            assertTrue(afterSave.postSaveSubline != null)
+            assertEquals(
+                UiText.StringResource(
+                    R.string.entry_subline_saved_format,
+                    "−" + MoneyFormatter.formatFull(Money(25_000L)),
+                ),
+                afterSave.postSaveSubline,
+            )
 
             // Undo last saved transaction deletes it
             vm.onEvent(EntryEvent.UndoLastTransaction(saved))
@@ -170,50 +210,171 @@ class EntryViewModelTest {
             assertEquals(LastSavedDisplay.EmptyToday, vm.uiState.value.lastSavedDisplay)
             assertNull(vm.uiState.value.postSaveSubline)
 
-            // Backdated entry preserves selectedDate & selectedPocketId across Save & Continue
+            // Backdated entry preserves selectedDate & selectedPocketId across Save
             val yesterday = LocalDate.of(2026, 3, 17)
             vm.onEvent(EntryEvent.SelectDate(yesterday))
+            vm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D3))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
-            vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+            vm.onEvent(EntryEvent.Save)
             runCurrent()
             assertEquals(1, txnRepo.countAll())
+            val secondSaved = txnRepo.snapshot().first()
+            assertEquals(TransactionType.INCOME, secondSaved.type)
+            assertEquals(Money(30_000L), secondSaved.amount)
             assertEquals(yesterday, vm.uiState.value.selectedDate)
             assertEquals(2L, vm.uiState.value.selectedPocketId)
+            assertNull(vm.uiState.value.selectedType)
         }
 
     @Test
-    fun `markNoSpend toggles today dayMark and refreshes widget`() =
+    fun `expressionFromVnd in K mode formats millions cleanly without scientific notation`() =
         runTest {
-            val vm = createViewModel()
+            val now = clock.nowMillis()
+            txnRepo.seed(
+                listOf(
+                    AppTestFixtures.txn(id = 1L, amountVnd = 1_000_000L, occurredAtMillis = now),
+                    AppTestFixtures.txn(id = 2L, amountVnd = 1_500_000L, occurredAtMillis = now),
+                    AppTestFixtures.txn(id = 3L, amountVnd = 1_000_000_000L, occurredAtMillis = now),
+                    AppTestFixtures.txn(id = 4L, amountVnd = 500L, occurredAtMillis = now),
+                ),
+            )
+
+            val vmMillion = createViewModel(EntryRouteArgs(editTransactionId = 1L))
             runCurrent()
+            assertEquals("1000", vmMillion.uiState.value.rawAmount)
+            assertFalse(
+                vmMillion.uiState.value.rawAmount
+                    .contains("E", ignoreCase = true),
+            )
+            assertEquals(AmountParseResult.Valid(Money(1_000_000L)), vmMillion.uiState.value.parseResult)
 
-            vm.onEvent(EntryEvent.MarkNoSpend)
+            val vmOneHalf = createViewModel(EntryRouteArgs(repeatTransactionId = 2L))
             runCurrent()
+            assertEquals("1500", vmOneHalf.uiState.value.rawAmount)
 
-            assertEquals(LastSavedDisplay.NoSpendToday, vm.uiState.value.lastSavedDisplay)
-            assertEquals(1, widgetHook.refreshCount)
-
-            vm.onEvent(EntryEvent.UndoNoSpend)
+            val vmBillion = createViewModel(EntryRouteArgs(editTransactionId = 3L))
             runCurrent()
+            assertEquals("1000000", vmBillion.uiState.value.rawAmount)
+            assertFalse(
+                vmBillion.uiState.value.rawAmount
+                    .contains("E", ignoreCase = true),
+            )
 
-            assertEquals(LastSavedDisplay.EmptyToday, vm.uiState.value.lastSavedDisplay)
-            assertEquals(2, widgetHook.refreshCount)
+            val vmHalfK = createViewModel(EntryRouteArgs(editTransactionId = 4L))
+            runCurrent()
+            assertEquals("0.5", vmHalfK.uiState.value.rawAmount)
         }
 
     @Test
-    fun `draft restores within 10 minutes and expires after 10 minutes`() =
+    fun `edit and repeat flows load prefill update existing transaction and guard adjustment edits`() =
+        runTest {
+            val now = clock.nowMillis()
+            val existing =
+                AppTestFixtures.txn(
+                    id = 10L,
+                    type = TransactionType.EXPENSE,
+                    amountVnd = 60_000L,
+                    pocketId = 1L,
+                    note = "cơm tấm",
+                    occurredAtMillis = now,
+                )
+            val adjustment =
+                AppTestFixtures.txn(
+                    id = 11L,
+                    type = TransactionType.ADJUSTMENT,
+                    amountVnd = 100_000L,
+                    pocketId = 1L,
+                    note = "kiểm đếm",
+                    occurredAtMillis = now,
+                )
+            txnRepo.seed(listOf(existing, adjustment))
+
+            // 1) Edit mode updates existing transaction and emits NavigateBackAfterEdit
+            val editVm = createViewModel(EntryRouteArgs(editTransactionId = 10L))
+            runCurrent()
+            assertTrue(editVm.uiState.value.isEditMode)
+            assertEquals(TransactionType.EXPENSE, editVm.uiState.value.selectedType)
+            assertEquals("60", editVm.uiState.value.rawAmount)
+            assertEquals("cơm tấm", editVm.uiState.value.note)
+
+            editVm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
+            editVm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.CLEAR))
+            editVm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
+            editVm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D7))
+            editVm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            editVm.onEvent(EntryEvent.UpdateNote("hoàn tiền"))
+
+            editVm.effects.test {
+                editVm.onEvent(EntryEvent.Save)
+                runCurrent()
+                assertTrue(awaitItem() is EntryEffect.PlaySaveFeedback)
+                assertEquals(EntryEffect.NavigateBackAfterEdit, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            val updated = txnRepo.getById(10L)!!
+            assertEquals(TransactionType.INCOME, updated.type)
+            assertEquals(Money(75_000L), updated.amount)
+            assertEquals("hoàn tiền", updated.note)
+
+            // 2) Editing ADJUSTMENT is rejected and navigates back
+            val adjVm = createViewModel(EntryRouteArgs(editTransactionId = 11L))
+            adjVm.effects.test {
+                runCurrent()
+                val msg = awaitItem() as EntryEffect.ShowMessage
+                assertEquals(
+                    UiText.StringResource(R.string.error_cannot_edit_adjustment),
+                    msg.message,
+                )
+                assertEquals(EntryEffect.NavigateBackAfterEdit, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            // 3) Repeat mode clones transaction with today's date and non-edit mode
+            val repeatVm = createViewModel(EntryRouteArgs(repeatTransactionId = 10L))
+            runCurrent()
+            assertFalse(repeatVm.uiState.value.isEditMode)
+            assertEquals(TransactionType.INCOME, repeatVm.uiState.value.selectedType)
+            assertEquals("75", repeatVm.uiState.value.rawAmount)
+            assertEquals("hoàn tiền", repeatVm.uiState.value.note)
+            assertEquals(LocalDate.of(2026, 3, 18), repeatVm.uiState.value.selectedDate)
+        }
+
+    @Test
+    fun `deeplink prefill respects neutral null type and explicit income or expense`() =
+        runTest {
+            val neutralVm = createViewModel(EntryRouteArgs(amountVnd = 35_000L, pocketId = 2L, note = "dl"))
+            runCurrent()
+            assertNull(neutralVm.uiState.value.selectedType)
+            assertEquals("35", neutralVm.uiState.value.rawAmount)
+            assertEquals(2L, neutralVm.uiState.value.selectedPocketId)
+            assertEquals("dl", neutralVm.uiState.value.note)
+            assertFalse(neutralVm.uiState.value.canSave)
+
+            val incomeVm = createViewModel(EntryRouteArgs(type = "income", amountVnd = 500_000L))
+            runCurrent()
+            assertEquals(TransactionType.INCOME, incomeVm.uiState.value.selectedType)
+            assertEquals("500", incomeVm.uiState.value.rawAmount)
+            assertTrue(incomeVm.uiState.value.canSave)
+
+            val expenseVm = createViewModel(EntryRouteArgs(type = "expense", amountVnd = 25_000L))
+            runCurrent()
+            assertEquals(TransactionType.EXPENSE, expenseVm.uiState.value.selectedType)
+            assertEquals("25", expenseVm.uiState.value.rawAmount)
+            assertTrue(expenseVm.uiState.value.canSave)
+        }
+
+    @Test
+    fun `draft restores within 10 minutes and expires after 10 minutes or negative skew`() =
         runTest {
             val now = clock.nowMillis()
             prefsRepo.update {
                 AppPreferences(
                     draft =
                         EntryDraft(
-                            expression = "45",
-                            tab = TransactionType.EXPENSE,
-                            categoryId = 1L,
+                            rawAmount = "45",
+                            type = TransactionType.EXPENSE,
                             pocketId = 2L,
-                            toPocketId = null,
                             note = "bún bò",
                             savedAtMillis = now - 5L * 60_000L,
                         ),
@@ -232,21 +393,37 @@ class EntryViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
 
-            assertEquals("45", vm.uiState.value.expression)
-            assertEquals(1L, vm.uiState.value.selectedCategoryId)
+            assertEquals("45", vm.uiState.value.rawAmount)
+            assertEquals(TransactionType.EXPENSE, vm.uiState.value.selectedType)
             assertEquals(2L, vm.uiState.value.selectedPocketId)
             assertEquals("bún bò", vm.uiState.value.note)
+
+            // Exact 10 minutes (600_000ms) -> restores
+            prefsRepo.update {
+                it.copy(
+                    draft =
+                        EntryDraft(
+                            rawAmount = "75",
+                            type = null,
+                            pocketId = 1L,
+                            note = "vừa đúng 10p",
+                            savedAtMillis = now - 10L * 60_000L,
+                        ),
+                )
+            }
+            val atBoundaryVm = createViewModel()
+            runCurrent()
+            assertEquals("75", atBoundaryVm.uiState.value.rawAmount)
+            assertNull(atBoundaryVm.uiState.value.selectedType)
 
             // Expired draft (11 minutes old) must NOT restore
             prefsRepo.update {
                 it.copy(
                     draft =
                         EntryDraft(
-                            expression = "99",
-                            tab = TransactionType.EXPENSE,
-                            categoryId = 2L,
+                            rawAmount = "99",
+                            type = TransactionType.EXPENSE,
                             pocketId = 1L,
-                            toPocketId = null,
                             note = "expired",
                             savedAtMillis = now - 11L * 60_000L,
                         ),
@@ -254,106 +431,72 @@ class EntryViewModelTest {
             }
             val expiredVm = createViewModel()
             runCurrent()
-            assertEquals("", expiredVm.uiState.value.expression)
+            assertEquals("", expiredVm.uiState.value.rawAmount)
             assertEquals("", expiredVm.uiState.value.note)
-        }
 
-    @Test
-    fun `draft never overrides edit repeat deeplink or calendar prefill`() =
-        runTest {
-            val now = clock.nowMillis()
-            val existing =
-                Transaction(
-                    id = 10L,
-                    type = TransactionType.EXPENSE,
-                    amount = Money(60_000L),
-                    categoryId = 1L,
-                    pocketId = 1L,
-                    toPocketId = null,
-                    note = "cơm tấm",
-                    occurredAtMillis = now,
-                    createdAtMillis = now,
-                    updatedAtMillis = now,
-                )
-            txnRepo.seed(listOf(existing))
+            // Future savedAtMillis (negative clock skew) -> rejected
             prefsRepo.update {
-                AppPreferences(
+                it.copy(
                     draft =
                         EntryDraft(
-                            expression = "999",
-                            tab = TransactionType.INCOME,
-                            categoryId = 11L,
-                            pocketId = 2L,
-                            toPocketId = null,
-                            note = "stale draft",
-                            savedAtMillis = now - 60_000L,
+                            rawAmount = "88",
+                            type = TransactionType.EXPENSE,
+                            pocketId = 1L,
+                            note = "future",
+                            savedAtMillis = now + 60_000L,
                         ),
                 )
             }
-
-            // 1) Edit mode
-            val editVm = createViewModel(EntryRouteArgs(editTransactionId = 10L))
+            val futureVm = createViewModel()
             runCurrent()
-            assertTrue(editVm.uiState.value.isEditMode)
-            assertEquals("60", editVm.uiState.value.expression)
-            assertEquals("cơm tấm", editVm.uiState.value.note)
-
-            // 2) Repeat mode
-            val repeatVm = createViewModel(EntryRouteArgs(repeatTransactionId = 10L))
-            runCurrent()
-            assertFalse(repeatVm.uiState.value.isEditMode)
-            assertEquals("60", repeatVm.uiState.value.expression)
-            assertEquals("cơm tấm", repeatVm.uiState.value.note)
-
-            // 3) Deeplink prefill
-            val deeplinkVm =
-                createViewModel(
-                    EntryRouteArgs(type = "expense", amountVnd = 35_000L, categoryId = 2L, note = "dl"),
-                )
-            runCurrent()
-            assertEquals("35", deeplinkVm.uiState.value.expression)
-            assertEquals(2L, deeplinkVm.uiState.value.selectedCategoryId)
-            assertEquals("dl", deeplinkVm.uiState.value.note)
-
-            // 4) Calendar date prefill
-            val pickedDate = LocalDate.of(2026, 3, 12)
-            val calendarVm = createViewModel(EntryRouteArgs(dateEpochDay = pickedDate.toEpochDay()))
-            runCurrent()
-            assertEquals(pickedDate, calendarVm.uiState.value.selectedDate)
-            assertEquals("", calendarVm.uiState.value.expression)
+            assertEquals("", futureVm.uiState.value.rawAmount)
         }
 
     @Test
-    fun `quickAddLockedMode hides pre-lock entries and postSaveSubline while showing current session saves`() =
+    fun `quickAddLockedMode hides pre-lock entries recentNotes draft and postSaveSubline`() =
         runTest {
             val now = clock.nowMillis()
             txnRepo.seed(
                 listOf(
-                    Transaction(
+                    AppTestFixtures.txn(
                         id = 5L,
                         type = TransactionType.EXPENSE,
-                        amount = Money(120_000L),
-                        categoryId = 1L,
+                        amountVnd = 120_000L,
                         pocketId = 1L,
-                        toPocketId = null,
-                        note = "trước khi khóa",
+                        note = "Private salary note",
                         occurredAtMillis = now - 60_000L,
-                        createdAtMillis = now - 60_000L,
-                        updatedAtMillis = now - 60_000L,
                     ),
                 ),
             )
-            dayMarkRepo.setNoSpend(LocalDate.of(2026, 3, 18).toEpochDay(), now)
+            prefsRepo.update {
+                it.copy(
+                    draft =
+                        EntryDraft(
+                            rawAmount = "99",
+                            type = TransactionType.EXPENSE,
+                            pocketId = 1L,
+                            note = "Draft note",
+                            savedAtMillis = now - 1_000L,
+                        ),
+                )
+            }
 
             val vm = createViewModel(lockedMode = true)
             runCurrent()
 
             assertTrue(vm.uiState.value.isQuickAddLockedMode)
             assertEquals(LastSavedDisplay.EmptyToday, vm.uiState.value.lastSavedDisplay)
+            assertTrue(
+                vm.uiState.value.recentNotes
+                    .isEmpty(),
+            )
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertEquals("", vm.uiState.value.note)
 
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D3))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
-            vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+            vm.onEvent(EntryEvent.Save)
             runCurrent()
 
             // Post-save subline stays hidden in locked mode, while current session save appears in LastSavedLine
@@ -361,25 +504,38 @@ class EntryViewModelTest {
             assertTrue(vm.uiState.value.lastSavedDisplay is LastSavedDisplay.TransactionSaved)
             val displayed = (vm.uiState.value.lastSavedDisplay as LastSavedDisplay.TransactionSaved).transaction
             assertEquals(Money(30_000L), displayed.amount)
+
+            // Unlock reveals recent notes
+            vm.setQuickAddLockedMode(false)
+            runCurrent()
+            assertFalse(vm.uiState.value.isQuickAddLockedMode)
+            assertTrue(
+                vm.uiState.value.recentNotes
+                    .contains("Private salary note"),
+            )
         }
 
     @Test
-    fun `quickAddLockedMode hides pre-lock NO_SPEND mark and confirms current session MarkNoSpend`() =
+    fun `toggleUnit switches K to D sanitizing dot and tr and persists unit`() =
         runTest {
-            val now = clock.nowMillis()
-            val todayEpochDay = LocalDate.of(2026, 3, 18).toEpochDay()
-            dayMarkRepo.setNoSpend(todayEpochDay, now - 60_000L)
-
-            val vm = createViewModel(lockedMode = true)
+            val vm = createViewModel()
             runCurrent()
 
-            // Pre-lock NO_SPEND mark must NOT be revealed
-            assertEquals(LastSavedDisplay.EmptyToday, vm.uiState.value.lastSavedDisplay)
+            assertEquals(AmountUnit.K, vm.uiState.value.unit)
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D1))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.DOT))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.TR))
+            assertEquals("1.5tr", vm.uiState.value.rawAmount)
 
-            // User explicitly marks NO_SPEND in this locked session -> confirmed in UI
-            vm.onEvent(EntryEvent.MarkNoSpend)
+            vm.onEvent(EntryEvent.ToggleUnit)
             runCurrent()
-            assertEquals(LastSavedDisplay.NoSpendToday, vm.uiState.value.lastSavedDisplay)
+            assertEquals(AmountUnit.D, vm.uiState.value.unit)
+            assertEquals("15", vm.uiState.value.rawAmount)
+            assertEquals(AmountUnit.D, prefsRepo.getSnapshot().unit)
+
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
+            assertEquals("15000", vm.uiState.value.rawAmount)
         }
 
     @Test
@@ -390,7 +546,6 @@ class EntryViewModelTest {
             assertEquals(LocalDate.of(2026, 3, 18), vm.uiState.value.todayDate)
             assertEquals(LocalDate.of(2026, 3, 18), vm.uiState.value.selectedDate)
 
-            // Advance past midnight to 2026-03-19 00:05
             clock.setLocalDateTime(2026, 3, 19, 0, 5)
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             runCurrent()
@@ -400,218 +555,32 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `draft TTL boundary restores at exact 10 minutes and rejects negative skew`() =
-        runTest {
-            val now = clock.nowMillis()
-            // Exact 10 minutes (600_000ms) -> restores
-            prefsRepo.update {
-                AppPreferences(
-                    draft =
-                        EntryDraft(
-                            expression = "75",
-                            tab = TransactionType.EXPENSE,
-                            categoryId = 1L,
-                            pocketId = 1L,
-                            toPocketId = null,
-                            note = "vừa đúng 10p",
-                            savedAtMillis = now - 10L * 60_000L,
-                        ),
-                )
-            }
-            val atBoundaryVm = createViewModel()
-            runCurrent()
-            assertEquals("75", atBoundaryVm.uiState.value.expression)
-
-            // Future savedAtMillis (negative clock skew) -> rejected
-            prefsRepo.update {
-                it.copy(
-                    draft =
-                        EntryDraft(
-                            expression = "88",
-                            tab = TransactionType.EXPENSE,
-                            categoryId = 1L,
-                            pocketId = 1L,
-                            toPocketId = null,
-                            note = "future",
-                            savedAtMillis = now + 60_000L,
-                        ),
-                )
-            }
-            val futureVm = createViewModel()
-            runCurrent()
-            assertEquals("", futureVm.uiState.value.expression)
-        }
-
-    @Test
-    fun `toggleUnit sanitizes expression from K to D and debounced draft saves`() =
-        runTest {
-            val vm = createViewModel()
-            runCurrent()
-
-            // Build "1.5tr+25" in K mode
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D1))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.DOT))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.TR))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.PLUS))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            assertEquals("1.5tr+25", vm.uiState.value.expression)
-
-            // Wait 450ms for debounced draft save
-            advanceTimeBy(450L)
-            runCurrent()
-            assertEquals("1.5tr+25", prefsRepo.getSnapshot().draft?.expression)
-
-            // Switch unit K -> D: sanitizes "1.5tr+25" -> "15+25"
-            vm.onEvent(EntryEvent.ToggleUnit)
-            runCurrent()
-            assertEquals(AmountUnit.D, vm.uiState.value.unit)
-            assertEquals("15+25", vm.uiState.value.expression)
-            assertEquals(AmountUnit.D, prefsRepo.getSnapshot().unit)
-        }
-
-    @Test
-    fun `rapid digit typing reuses suggestion and unusual caches without re-querying per keystroke`() =
-        runTest {
-            val now = clock.nowMillis()
-            val seeded =
-                (1L..25L).map { idx ->
-                    Transaction(
-                        id = idx,
-                        type = TransactionType.EXPENSE,
-                        amount = Money(30_000L),
-                        categoryId = 1L,
-                        pocketId = 1L,
-                        toPocketId = null,
-                        note = "cơm trưa",
-                        occurredAtMillis = now - idx * 3_600_000L,
-                        createdAtMillis = now - idx * 3_600_000L,
-                        updatedAtMillis = now - idx * 3_600_000L,
-                    )
-                }
-            txnRepo.seed(seeded)
-            val countingRepo = CountingTransactionRepository(txnRepo)
-            val vm = createViewModel(transactionRepo = countingRepo)
-            runCurrent()
-
-            assertEquals(1, countingRepo.countAllCalls)
-            assertEquals(1, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(0, countingRepo.getRecentForCategoryCalls)
-
-            vm.onEvent(EntryEvent.SelectCategory(1L))
-            runCurrent()
-
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
-            runCurrent()
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            runCurrent()
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
-            runCurrent()
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.PLUS))
-            runCurrent()
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D1))
-            runCurrent()
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            runCurrent()
-
-            assertEquals(1, countingRepo.countAllCalls)
-            assertEquals(1, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(1, countingRepo.getRecentForCategoryCalls)
-        }
-
-    @Test
-    fun `suggestion and unusual caches invalidate when transactions or categories change`() =
-        runTest {
-            val now = clock.nowMillis()
-            txnRepo.seed(
-                listOf(
-                    Transaction(
-                        id = 1L,
-                        type = TransactionType.EXPENSE,
-                        amount = Money(40_000L),
-                        categoryId = 1L,
-                        pocketId = 1L,
-                        toPocketId = null,
-                        note = "phở",
-                        occurredAtMillis = now - 60_000L,
-                        createdAtMillis = now - 60_000L,
-                        updatedAtMillis = now - 60_000L,
-                    ),
-                ),
-            )
-            val countingRepo = CountingTransactionRepository(txnRepo)
-            val vm = createViewModel(transactionRepo = countingRepo)
-            runCurrent()
-
-            vm.onEvent(EntryEvent.SelectCategory(1L))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            runCurrent()
-            assertEquals(1, countingRepo.countAllCalls)
-            assertEquals(1, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(1, countingRepo.getRecentForCategoryCalls)
-
-            // External transaction insert (e.g. from another screen/undo) invalidates cache
-            txnRepo.insert(
-                Transaction(
-                    id = 0L,
-                    type = TransactionType.EXPENSE,
-                    amount = Money(55_000L),
-                    categoryId = 1L,
-                    pocketId = 1L,
-                    toPocketId = null,
-                    note = "bún",
-                    occurredAtMillis = now,
-                    createdAtMillis = now,
-                    updatedAtMillis = now,
-                ),
-                preserveId = false,
-            )
-            runCurrent()
-
-            assertEquals(2, countingRepo.countAllCalls)
-            assertEquals(2, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(2, countingRepo.getRecentForCategoryCalls)
-
-            // External category rename/merge invalidates cache
-            categoryRepo.update(AppTestFixtures.foodCategory.copy(name = "Ăn uống mới"))
-            runCurrent()
-
-            assertEquals(3, countingRepo.countAllCalls)
-            assertEquals(3, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(3, countingRepo.getRecentForCategoryCalls)
-        }
-
-    @Test
     fun `async clearDraft does not overwrite a newer draft typed after save`() =
         runTest {
             val gatedPrefs = GatedClearDraftPreferencesRepository(prefsRepo)
             val vm = createViewModel(preferencesRepo = gatedPrefs)
             runCurrent()
 
-            // Type first entry and let debounced draft save persist "10"
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D1))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
             advanceTimeBy(450L)
             runCurrent()
-            assertEquals("10", prefsRepo.getSnapshot().draft?.expression)
+            assertEquals("10", prefsRepo.getSnapshot().draft?.rawAmount)
 
-            // Save first entry; async clearDraft pauses before writing null
-            vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+            vm.onEvent(EntryEvent.Save)
             runCurrent()
             gatedPrefs.clearDraftStarted.await()
 
-            // Immediately type next entry and wait for its draft "75" to persist
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D7))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
             advanceTimeBy(450L)
             runCurrent()
-            assertEquals("75", prefsRepo.getSnapshot().draft?.expression)
+            assertEquals("75", prefsRepo.getSnapshot().draft?.rawAmount)
 
-            // Release the older clearDraft call -> must NOT wipe out "75"
             gatedPrefs.allowClearDraftToProceed.complete(Unit)
             runCurrent()
-            assertEquals("75", prefsRepo.getSnapshot().draft?.expression)
+            assertEquals("75", prefsRepo.getSnapshot().draft?.rawAmount)
         }
 
     @Test
@@ -621,91 +590,34 @@ class EntryViewModelTest {
             val vm = createViewModel(widgetRefresh = suspendingWidgetHook)
             runCurrent()
 
-            vm.onEvent(EntryEvent.SelectCategory(1L))
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             vm.onEvent(EntryEvent.UpdateNote("bánh mì"))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
 
             vm.effects.test {
-                vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+                vm.onEvent(EntryEvent.Save)
                 runCurrent()
-
-                val feedback = awaitItem()
-                assertTrue(feedback is EntryEffect.PlaySaveFeedback)
+                assertTrue(awaitItem() is EntryEffect.PlaySaveFeedback)
                 cancelAndIgnoreRemainingEvents()
             }
 
-            // While widgetRefreshHook.refresh() is still suspended, form is already reset & ready
             assertFalse(suspendingWidgetHook.completed)
             assertFalse(vm.uiState.value.isSaving)
-            assertEquals("", vm.uiState.value.expression)
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertNull(vm.uiState.value.selectedType)
             assertEquals(AmountParseResult.Empty, vm.uiState.value.parseResult)
-            assertNull(vm.uiState.value.selectedCategoryId)
             assertEquals("", vm.uiState.value.note)
 
-            // User can immediately start typing the next entry
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D9))
-            assertEquals("9", vm.uiState.value.expression)
+            vm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
+            assertEquals("9", vm.uiState.value.rawAmount)
             assertTrue(vm.uiState.value.canSave)
 
-            // Let widget refresh finish
             suspendingWidgetHook.allowFinish.complete(Unit)
             runCurrent()
             assertTrue(suspendingWidgetHook.completed)
             assertEquals(1, shortcutHook.refreshCount)
-        }
-
-    @Test
-    fun `uncategorizedCount change invalidates suggestion and unusual caches`() =
-        runTest {
-            val now = clock.nowMillis()
-            txnRepo.seed(
-                listOf(
-                    Transaction(
-                        id = 1L,
-                        type = TransactionType.EXPENSE,
-                        amount = Money(25_000L),
-                        categoryId = null,
-                        pocketId = 1L,
-                        toPocketId = null,
-                        note = "cũ chưa phân loại",
-                        occurredAtMillis = now - 86_400_000L,
-                        createdAtMillis = now - 86_400_000L,
-                        updatedAtMillis = now - 86_400_000L,
-                    ),
-                    Transaction(
-                        id = 2L,
-                        type = TransactionType.EXPENSE,
-                        amount = Money(40_000L),
-                        categoryId = 1L,
-                        pocketId = 1L,
-                        toPocketId = null,
-                        note = "giao dịch mới nhất",
-                        occurredAtMillis = now - 60_000L,
-                        createdAtMillis = now - 60_000L,
-                        updatedAtMillis = now - 60_000L,
-                    ),
-                ),
-            )
-            val countingRepo = CountingTransactionRepository(txnRepo)
-            val vm = createViewModel(transactionRepo = countingRepo)
-            runCurrent()
-
-            vm.onEvent(EntryEvent.SelectCategory(1L))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            runCurrent()
-            assertEquals(1, countingRepo.countAllCalls)
-            assertEquals(1, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(1, countingRepo.getRecentForCategoryCalls)
-
-            // Quick Categorize on an older transaction keeps latestTxn and pocket balances identical,
-            // changing only uncategorizedCount -> must still invalidate caches.
-            txnRepo.bulkAssignCategory(listOf(1L), 1L)
-            runCurrent()
-
-            assertEquals(2, countingRepo.countAllCalls)
-            assertEquals(2, countingRepo.getPeriodTransactionsCalls)
-            assertEquals(2, countingRepo.getRecentForCategoryCalls)
         }
 
     @Test
@@ -715,18 +627,18 @@ class EntryViewModelTest {
             val vm = createViewModel(transactionRepo = gatedRepo)
             runCurrent()
 
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
 
-            vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+            vm.onEvent(EntryEvent.Save)
             runCurrent()
             gatedRepo.insertStarted.await()
 
             assertTrue(vm.uiState.value.isSaving)
             assertEquals(1, gatedRepo.insertCalls)
 
-            // Second Save event while first is still in-flight must be ignored
-            vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+            vm.onEvent(EntryEvent.Save)
             runCurrent()
             assertEquals(1, gatedRepo.insertCalls)
 
@@ -738,177 +650,118 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `cache invalidation during in-flight suggestion load prevents stale cache population`() =
-        runTest {
-            val now = clock.nowMillis()
-            txnRepo.seed(
-                listOf(
-                    Transaction(
-                        id = 1L,
-                        type = TransactionType.EXPENSE,
-                        amount = Money(30_000L),
-                        categoryId = 1L,
-                        pocketId = 1L,
-                        toPocketId = null,
-                        note = "ăn sáng",
-                        occurredAtMillis = now - 60_000L,
-                        createdAtMillis = now - 60_000L,
-                        updatedAtMillis = now - 60_000L,
-                    ),
-                ),
-            )
-            val gatedRepo = GatedPeriodTransactionsRepository(txnRepo)
-            val vm = createViewModel(transactionRepo = gatedRepo)
-            runCurrent()
-            gatedRepo.firstLoadStarted.await()
-            assertEquals(1, gatedRepo.getPeriodTransactionsCalls)
-
-            // Invalidate cache externally while first suggestion load is still suspended
-            txnRepo.insert(
-                Transaction(
-                    id = 0L,
-                    type = TransactionType.EXPENSE,
-                    amount = Money(45_000L),
-                    categoryId = 2L,
-                    pocketId = 1L,
-                    toPocketId = null,
-                    note = "cà phê",
-                    occurredAtMillis = now,
-                    createdAtMillis = now,
-                    updatedAtMillis = now,
-                ),
-                preserveId = false,
-            )
-            runCurrent()
-
-            // Release the stale in-flight load -> must NOT populate cache
-            gatedRepo.allowFirstLoad.complete(Unit)
-            runCurrent()
-
-            // Typing a digit now must trigger a fresh load instead of reusing stale cache
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
-            runCurrent()
-            assertEquals(2, gatedRepo.getPeriodTransactionsCalls)
-        }
-
-    @Test
-    fun `quickAdd locked mode hides recentNotes and draft then reveals notes on unlock`() =
-        runTest {
-            val now = clock.nowMillis()
-            txnRepo.insert(
-                Transaction(
-                    id = 0L,
-                    type = TransactionType.EXPENSE,
-                    amount = Money(45_000L),
-                    categoryId = 1L,
-                    pocketId = 1L,
-                    toPocketId = null,
-                    note = "Private salary note",
-                    occurredAtMillis = now,
-                    createdAtMillis = now,
-                    updatedAtMillis = now,
-                ),
-            )
-            prefsRepo.update {
-                it.copy(
-                    draft =
-                        EntryDraft(
-                            expression = "99",
-                            tab = TransactionType.EXPENSE,
-                            categoryId = 1L,
-                            pocketId = 1L,
-                            toPocketId = null,
-                            note = "Draft note",
-                            savedAtMillis = now - 1_000L,
-                        ),
-                )
-            }
-
-            val vm = createViewModel(lockedMode = true)
-            runCurrent()
-
-            assertTrue(vm.uiState.value.isQuickAddLockedMode)
-            assertTrue(
-                vm.uiState.value.recentNotes
-                    .isEmpty(),
-            )
-            assertEquals("", vm.uiState.value.expression)
-            assertEquals("", vm.uiState.value.note)
-
-            vm.setQuickAddLockedMode(false)
-            runCurrent()
-
-            assertFalse(vm.uiState.value.isQuickAddLockedMode)
-            assertEquals(listOf("Private salary note"), vm.uiState.value.recentNotes)
-        }
-
-    @Test
-    fun `swapTransferPockets swaps source and destination pocket ids`() =
-        runTest {
-            val vm = createViewModel()
-            runCurrent()
-
-            vm.onEvent(EntryEvent.SelectTab(TransactionType.TRANSFER))
-            vm.onEvent(EntryEvent.SelectPocket(1L))
-            vm.onEvent(EntryEvent.SelectToPocket(2L))
-            assertEquals(1L, vm.uiState.value.selectedPocketId)
-            assertEquals(2L, vm.uiState.value.selectedToPocketId)
-
-            vm.onEvent(EntryEvent.SwapTransferPockets)
-            assertEquals(2L, vm.uiState.value.selectedPocketId)
-            assertEquals(1L, vm.uiState.value.selectedToPocketId)
-        }
-
-    @Test
     fun `concurrent typing while save is in flight preserves new input on completion`() =
         runTest {
             val gatedRepo = GatedInsertTransactionRepository(txnRepo)
             val vm = createViewModel(transactionRepo = gatedRepo)
             runCurrent()
 
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            vm.onEvent(EntryEvent.Save(saveAndContinue = true))
+            vm.onEvent(EntryEvent.Save)
             runCurrent()
 
             assertTrue(gatedRepo.insertStarted.isCompleted)
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D3))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
-            assertEquals("30", vm.uiState.value.expression)
+            assertEquals("30", vm.uiState.value.rawAmount)
 
             gatedRepo.allowInsert.complete(Unit)
             runCurrent()
 
-            assertEquals("30", vm.uiState.value.expression)
+            assertEquals("30", vm.uiState.value.rawAmount)
             assertEquals(1, txnRepo.snapshot().size)
         }
 
-    private class CountingTransactionRepository(
+    @Test
+    fun `setQuickAddLockedMode true during async init does not leak pre-fetched recentNotes`() =
+        runTest {
+            val now = clock.nowMillis()
+            txnRepo.seed(
+                listOf(
+                    AppTestFixtures.txn(
+                        id = 5L,
+                        type = TransactionType.EXPENSE,
+                        amountVnd = 120_000L,
+                        pocketId = 1L,
+                        note = "Private salary note",
+                        occurredAtMillis = now - 60_000L,
+                    ),
+                ),
+            )
+            val gatedNotesRepo = GatedGetAllNotesTransactionRepository(txnRepo)
+            val vm = createViewModel(lockedMode = false, transactionRepo = gatedNotesRepo)
+            runCurrent()
+            gatedNotesRepo.notesStarted.await()
+
+            // User locks app while async init is in-flight after fetching notes
+            vm.setQuickAddLockedMode(true)
+            assertTrue(vm.uiState.value.isQuickAddLockedMode)
+            assertTrue(
+                vm.uiState.value.recentNotes
+                    .isEmpty(),
+            )
+
+            gatedNotesRepo.allowNotesReturn.complete(Unit)
+            runCurrent()
+
+            assertTrue(vm.uiState.value.isQuickAddLockedMode)
+            assertTrue(
+                "Locked quick-add must not display pre-lock recentNotes: ${vm.uiState.value.recentNotes}",
+                vm.uiState.value.recentNotes
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `early keypress before async init completes still applies persisted D unit preference`() =
+        runTest {
+            prefsRepo.update { it.copy(unit = AmountUnit.D) }
+            val gatedPrefs = GatedGetSnapshotPreferencesRepository(prefsRepo)
+            val vm = createViewModel(preferencesRepo = gatedPrefs)
+            runCurrent()
+            gatedPrefs.snapshotStarted.await()
+
+            // User types "25" before initializeInputsAndNotes finishes
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
+
+            gatedPrefs.allowSnapshotReturn.complete(Unit)
+            runCurrent()
+
+            assertEquals(AmountUnit.D, vm.uiState.value.unit)
+            assertEquals(AmountParseResult.Valid(Money(25L)), vm.uiState.value.parseResult)
+        }
+
+    private class GatedGetAllNotesTransactionRepository(
         private val delegate: TransactionRepository,
     ) : TransactionRepository by delegate {
-        var countAllCalls = 0
-        var getPeriodTransactionsCalls = 0
-        var getRecentForCategoryCalls = 0
+        val notesStarted = CompletableDeferred<Unit>()
+        val allowNotesReturn = CompletableDeferred<Unit>()
 
-        override suspend fun countAll(): Int {
-            countAllCalls++
-            return delegate.countAll()
+        override suspend fun getAllNotes(limit: Int): List<String> {
+            if (!notesStarted.isCompleted) {
+                notesStarted.complete(Unit)
+            }
+            allowNotesReturn.await()
+            return delegate.getAllNotes(limit)
         }
+    }
 
-        override suspend fun getPeriodTransactions(
-            startMillis: Long,
-            endMillis: Long,
-        ): List<Transaction> {
-            getPeriodTransactionsCalls++
-            return delegate.getPeriodTransactions(startMillis, endMillis)
-        }
+    private class GatedGetSnapshotPreferencesRepository(
+        private val delegate: PreferencesRepository,
+    ) : PreferencesRepository by delegate {
+        val snapshotStarted = CompletableDeferred<Unit>()
+        val allowSnapshotReturn = CompletableDeferred<Unit>()
 
-        override suspend fun getRecentForCategory(
-            categoryId: Long,
-            limit: Int,
-        ): List<Transaction> {
-            getRecentForCategoryCalls++
-            return delegate.getRecentForCategory(categoryId, limit)
+        override suspend fun getSnapshot(): AppPreferences {
+            if (!snapshotStarted.isCompleted) {
+                snapshotStarted.complete(Unit)
+            }
+            allowSnapshotReturn.await()
+            return delegate.getSnapshot()
         }
     }
 
@@ -956,28 +809,6 @@ class EntryViewModelTest {
             }
             allowInsert.await()
             return delegate.insert(transaction, preserveId)
-        }
-    }
-
-    private class GatedPeriodTransactionsRepository(
-        private val delegate: TransactionRepository,
-    ) : TransactionRepository by delegate {
-        val firstLoadStarted = CompletableDeferred<Unit>()
-        val allowFirstLoad = CompletableDeferred<Unit>()
-        var getPeriodTransactionsCalls = 0
-
-        override suspend fun getPeriodTransactions(
-            startMillis: Long,
-            endMillis: Long,
-        ): List<Transaction> {
-            getPeriodTransactionsCalls++
-            if (getPeriodTransactionsCalls == 1) {
-                firstLoadStarted.complete(Unit)
-                withContext(NonCancellable) {
-                    allowFirstLoad.await()
-                }
-            }
-            return delegate.getPeriodTransactions(startMillis, endMillis)
         }
     }
 }

@@ -6,8 +6,6 @@ import com.magicpocket.data.backup.PreparedRestore
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppErrorLogEntry
 import com.magicpocket.domain.model.AppPreferences
-import com.magicpocket.domain.model.Category
-import com.magicpocket.domain.model.CategoryKind
 
 enum class CsvExportPeriod {
     ALL,
@@ -20,8 +18,6 @@ data class SettingsUiState(
     val preferences: AppPreferences = AppPreferences(),
     val appVersion: String = "",
     val adaptiveReminderMinuteOfDay: Int? = null,
-    val categories: List<Category> = emptyList(),
-    val categoryTransactionCounts: Map<Long, Int> = emptyMap(),
     val pendingRestore: PreparedRestore? = null,
     val pendingEncryptedRestore: EncryptedBackupEnvelopeV1? = null,
     val encryptedRestoreError: UiText? = null,
@@ -33,14 +29,6 @@ data class SettingsUiState(
 sealed interface SettingsEvent {
     data class SetUnit(
         val unit: AmountUnit,
-    ) : SettingsEvent
-
-    data class SaveBudget(
-        val budgetVnd: Long?,
-    ) : SettingsEvent
-
-    data class SetCategorySuggestionEnabled(
-        val enabled: Boolean,
     ) : SettingsEvent
 
     data class SetHapticsEnabled(
@@ -62,48 +50,6 @@ sealed interface SettingsEvent {
     data object ApplyAdaptiveReminderTime : SettingsEvent
 
     data object DismissAdaptiveReminderSuggestion : SettingsEvent
-
-    data class SetRecapEnabled(
-        val enabled: Boolean,
-    ) : SettingsEvent
-
-    data class SetRecapTime(
-        val minuteOfDay: Int,
-    ) : SettingsEvent
-
-    data class SetBudgetAlertEnabled(
-        val enabled: Boolean,
-    ) : SettingsEvent
-
-    data class SaveCategory(
-        val editingCategory: Category?,
-        val name: String,
-        val iconKey: String,
-        val colorIndex: Int,
-        val kind: CategoryKind,
-    ) : SettingsEvent
-
-    data class ToggleCategoryHidden(
-        val category: Category,
-    ) : SettingsEvent
-
-    data class MoveCategory(
-        val categoryId: Long,
-        val kind: CategoryKind,
-        val moveUp: Boolean,
-    ) : SettingsEvent
-
-    data object SortCategoriesByUsage : SettingsEvent
-
-    data class DeleteCategory(
-        val targetId: Long,
-        val replacementId: Long?,
-    ) : SettingsEvent
-
-    data class MergeCategory(
-        val sourceId: Long,
-        val targetId: Long,
-    ) : SettingsEvent
 
     data object DismissPendingRestore : SettingsEvent
 

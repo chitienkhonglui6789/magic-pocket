@@ -48,9 +48,7 @@ fun AppError.toUiText(): UiText =
         is AppError.Validation -> {
             when (code) {
                 ValidationError.INVALID_AMOUNT -> UiText.StringResource(R.string.error_invalid_amount)
-                ValidationError.SAME_POCKET_TRANSFER -> UiText.StringResource(R.string.error_same_pocket)
                 ValidationError.ARCHIVED_POCKET -> UiText.StringResource(R.string.error_archived_pocket)
-                ValidationError.HIDDEN_OR_INVALID_CATEGORY -> UiText.StringResource(R.string.error_invalid_category)
                 ValidationError.INVALID_NOTE -> UiText.StringResource(R.string.error_invalid_note)
                 ValidationError.INVALID_NAME -> UiText.StringResource(R.string.error_invalid_name)
                 ValidationError.ZERO_ADJUSTMENT -> UiText.StringResource(R.string.error_zero_adjustment)
@@ -60,7 +58,6 @@ fun AppError.toUiText(): UiText =
         is AppError.Conflict -> {
             when (code) {
                 ConflictError.POCKET_HAS_TRANSACTIONS -> UiText.StringResource(R.string.error_pocket_has_txns)
-                ConflictError.CATEGORY_HAS_TRANSACTIONS -> UiText.StringResource(R.string.error_category_has_txns)
                 ConflictError.CANNOT_ARCHIVE_LAST_POCKET -> UiText.StringResource(R.string.error_last_pocket)
             }
         }

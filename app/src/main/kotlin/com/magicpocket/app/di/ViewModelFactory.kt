@@ -5,11 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import com.magicpocket.app.BuildConfig
 import com.magicpocket.app.feature.entry.EntryRouteArgs
 import com.magicpocket.app.feature.entry.EntryViewModel
-import com.magicpocket.app.feature.history.HistoryRouteArgs
-import com.magicpocket.app.feature.history.HistoryViewModel
+import com.magicpocket.app.feature.pockets.PocketDetailViewModel
 import com.magicpocket.app.feature.pockets.PocketsViewModel
 import com.magicpocket.app.feature.settings.SettingsViewModel
-import com.magicpocket.app.feature.stats.StatsViewModel
 
 class EntryViewModelFactory(
     private val container: AppContainer,
@@ -25,51 +23,14 @@ class EntryViewModelFactory(
                 addTransaction = container.addTransaction,
                 updateTransaction = container.updateTransaction,
                 deleteTransaction = container.deleteTransaction,
-                restoreDeletedTransaction = container.restoreDeletedTransaction,
-                toggleNoSpendDay = container.toggleNoSpendDay,
                 pocketRepository = container.pocketRepository,
-                categoryRepository = container.categoryRepository,
                 transactionRepository = container.transactionRepository,
-                dayMarkRepository = container.dayMarkRepository,
                 preferencesRepository = container.preferencesRepository,
-                categorySuggester = container.categorySuggester,
                 widgetRefreshHook = container.widgetRefreshHook,
                 shortcutRefreshHook = container.shortcutRefreshHook,
-                budgetAlertNotifier = container.budgetAlertNotifier,
                 clock = container.clock,
                 dogfoodTelemetryHook = container.dogfoodTelemetryHook,
                 ioDispatcher = container.ioDispatcher,
-                defaultDispatcher = container.defaultDispatcher,
-            ) as T
-        }
-        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
-    }
-}
-
-class HistoryViewModelFactory(
-    private val container: AppContainer,
-    private val args: HistoryRouteArgs,
-    private val openQuickCategorizeImmediately: Boolean = false,
-) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(HistoryViewModel::class.java)) {
-            return HistoryViewModel(
-                initialArgs = args,
-                openQuickCategorizeImmediately = openQuickCategorizeImmediately,
-                transactionRepository = container.transactionRepository,
-                categoryRepository = container.categoryRepository,
-                pocketRepository = container.pocketRepository,
-                dayMarkRepository = container.dayMarkRepository,
-                preferencesRepository = container.preferencesRepository,
-                deleteTransactionUseCase = container.deleteTransaction,
-                restoreDeletedTransaction = container.restoreDeletedTransaction,
-                widgetRefreshHook = container.widgetRefreshHook,
-                shortcutRefreshHook = container.shortcutRefreshHook,
-                budgetAlertNotifier = container.budgetAlertNotifier,
-                clock = container.clock,
-                dogfoodTelemetryHook = container.dogfoodTelemetryHook,
-                defaultDispatcher = container.defaultDispatcher,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -84,6 +45,7 @@ class PocketsViewModelFactory(
         if (modelClass.isAssignableFrom(PocketsViewModel::class.java)) {
             return PocketsViewModel(
                 pocketRepository = container.pocketRepository,
+                transactionRepository = container.transactionRepository,
                 reconcilePocketBalance = container.reconcilePocketBalance,
                 deleteTransaction = container.deleteTransaction,
                 widgetRefreshHook = container.widgetRefreshHook,
@@ -94,24 +56,22 @@ class PocketsViewModelFactory(
     }
 }
 
-class StatsViewModelFactory(
+class PocketDetailViewModelFactory(
     private val container: AppContainer,
-    private val openRecapImmediately: Boolean = false,
+    private val pocketId: Long,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(StatsViewModel::class.java)) {
-            return StatsViewModel(
-                openRecapImmediately = openRecapImmediately,
-                getMonthlyStats = container.getMonthlyStats,
-                getWeeklyRecap = container.getWeeklyRecap,
-                syncBudgetAlertState = container.syncBudgetAlertState,
+        if (modelClass.isAssignableFrom(PocketDetailViewModel::class.java)) {
+            return PocketDetailViewModel(
+                pocketId = pocketId,
+                pocketRepository = container.pocketRepository,
                 transactionRepository = container.transactionRepository,
-                categoryRepository = container.categoryRepository,
-                dayMarkRepository = container.dayMarkRepository,
-                preferencesRepository = container.preferencesRepository,
+                reconcilePocketBalance = container.reconcilePocketBalance,
+                deleteTransactionUseCase = container.deleteTransaction,
+                restoreDeletedTransaction = container.restoreDeletedTransaction,
+                widgetRefreshHook = container.widgetRefreshHook,
                 clock = container.clock,
-                ioDispatcher = container.ioDispatcher,
                 defaultDispatcher = container.defaultDispatcher,
             ) as T
         }
@@ -128,11 +88,8 @@ class SettingsViewModelFactory(
             return SettingsViewModel(
                 appVersion = BuildConfig.VERSION_NAME,
                 preferencesRepository = container.preferencesRepository,
-                categoryRepository = container.categoryRepository,
                 transactionRepository = container.transactionRepository,
                 appErrorLogRepository = container.errorLogRepository,
-                syncBudgetAlertState = container.syncBudgetAlertState,
-                refreshCategorySortOrder = container.refreshCategorySortOrder,
                 backupManager = container.backupManager,
                 csvExporter = container.csvExporter,
                 widgetRefreshHook = container.widgetRefreshHook,

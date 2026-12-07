@@ -4,8 +4,7 @@
 
     <!-- Navigation -->
     <string name="nav_entry">Nhập</string>
-    <string name="nav_history">Lịch sử</string>
-    <string name="nav_overview">Tổng quan</string>
+    <string name="nav_pockets">Túi tiền</string>
     <string name="cd_settings">Cài đặt</string>
     <string name="cd_back">Quay lại</string>
     <string name="cd_close">Đóng</string>
@@ -15,16 +14,12 @@
     <string name="shortcut_add_expense_long">Ghi nhanh khoản chi</string>
     <string name="shortcut_add_income_short">Thêm thu</string>
     <string name="shortcut_add_income_long">Ghi nhanh khoản thu</string>
-    <string name="widget_description">Ghi nhanh chi tiêu và xem tổng hôm nay</string>
+    <string name="widget_description">Ghi nhanh và xem tổng hôm nay</string>
 
-    <!-- Entry Tabs & Header -->
+    <!-- Entry Header & Unit -->
     <string name="tab_expense">Chi</string>
     <string name="tab_income">Thu</string>
-    <string name="tab_transfer">Chuyển</string>
     <string name="entry_edit_title">Sửa khoản</string>
-    <string name="entry_edit_expense_title">Sửa khoản chi</string>
-    <string name="entry_edit_income_title">Sửa khoản thu</string>
-    <string name="entry_edit_transfer_title">Sửa chuyển túi</string>
     <string name="entry_locked_mode_badge">Chế độ ghi nhanh (đang khóa)</string>
     <string name="unit_thousand_chip">× nghìn</string>
     <string name="unit_dong_chip">× đồng</string>
@@ -39,23 +34,14 @@
     <string name="amount_zero_display">= 0 ₫</string>
     <string name="amount_error_non_positive">Số tiền cần lớn hơn 0</string>
     <string name="amount_error_exceeds_cap">Số tiền vượt giới hạn cho phép</string>
-    <string name="amount_error_invalid_syntax">Biểu thức chưa hợp lệ</string>
-    <string name="amount_unusual_warning">Cao hơn thường lệ</string>
-    <string name="transfer_same_pocket_error">Hãy chọn túi đích khác túi nguồn</string>
-    <string name="transfer_target_missing">Chọn túi đích</string>
+    <string name="amount_error_invalid_syntax">Số tiền chưa hợp lệ</string>
+    <string name="entry_hint_select_sign">Chọn + hoặc − để lưu</string>
+    <string name="entry_hint_enter_amount">Nhập số tiền</string>
     <string name="cd_amount_speech_format">Số tiền hiện tại: %1$s</string>
+    <string name="cd_amount_expense_speech_format">Khoản chi: %1$s</string>
+    <string name="cd_amount_income_speech_format">Khoản thu: %1$s</string>
     <string name="cd_money_minus_format">trừ %1$s</string>
     <string name="cd_money_plus_format">cộng %1$s</string>
-
-    <!-- Category Grid & Sheet -->
-    <string name="category_more_chip">+</string>
-    <string name="cd_category_more">Xem tất cả danh mục</string>
-    <string name="cd_category_overflow_selected_format">%1$s. Chạm để đổi danh mục</string>
-    <string name="category_sheet_title">Chọn danh mục</string>
-    <string name="category_uncategorized">Chưa phân loại</string>
-    <string name="cd_category_selected">đã chọn</string>
-    <string name="cd_category_suggested">gợi ý</string>
-    <string name="cd_category_state_format">%1$s, %2$s</string>
 
     <!-- Date, Pocket, Note Compact Row -->
     <string name="date_today">Hôm nay</string>
@@ -65,15 +51,12 @@
     <string name="date_picker_confirm">Chọn</string>
     <string name="date_picker_cancel">Hủy</string>
     <string name="pocket_prefix_format">Túi %1$s</string>
-    <string name="pocket_transfer_format">%1$s → %2$s</string>
     <string name="pocket_select_title">Chọn túi</string>
-    <string name="pocket_select_source_title">Chọn túi nguồn</string>
-    <string name="pocket_select_target_title">Chọn túi đích</string>
-    <string name="pocket_sheet_empty_target">Cần ít nhất 2 túi để chuyển tiền</string>
+    <string name="pocket_sheet_empty_target">Chưa có túi nào đang hoạt động</string>
     <string name="pocket_manage_action">Quản lý túi</string>
-    <string name="cd_swap_pockets">Đảo túi nguồn và túi đích</string>
+    <string name="cd_pocket_selected">Đã chọn</string>
     <string name="pocket_balance_hidden_locked">Số dư ẩn khi đang khóa</string>
-    <string name="note_placeholder">Ghi chú</string>
+    <string name="note_add_pill">+ Ghi chú</string>
     <string name="note_sheet_title">Ghi chú</string>
     <string name="note_input_hint">Nhập ghi chú (tối đa 200 ký tự)</string>
     <string name="note_suggestions_label">Gợi ý từ trước</string>
@@ -84,38 +67,26 @@
     <string name="cd_pick_note">Thêm hoặc sửa ghi chú</string>
 
     <!-- Save & LastSavedLine -->
-    <string name="btn_save_and_next">Lưu &amp; tiếp</string>
     <string name="btn_save">Lưu</string>
-    <string name="btn_save_changes">Lưu thay đổi</string>
     <string name="btn_cancel_edit">Hủy sửa</string>
+    <string name="entry_subline_saved_format">Đã lưu %1$s</string>
+    <string name="entry_subline_undo">Hoàn tác</string>
     <string name="save_error_inline">Chưa lưu được</string>
     <string name="action_retry">Thử lại</string>
     <string name="action_undo">Hoàn tác</string>
     <string name="action_edit">Sửa</string>
-    <string name="action_close">Đóng</string>
-    <string name="last_saved_empty_prompt">Hôm nay chưa ghi gì</string>
-    <string name="last_saved_empty_no_spend_prompt">Hôm nay chưa ghi gì · Không chi gì</string>
-    <string name="no_spend_action_label">Không chi gì</string>
-    <string name="last_saved_no_spend">Hôm nay không chi gì</string>
-    <string name="last_saved_txn_format">%1$s %2$s · Túi %3$s</string>
-    <string name="last_saved_txn_dated_format">%1$s %2$s · %3$s · Túi %4$s</string>
-    <string name="last_saved_transfer_format">%1$s %2$s → %3$s</string>
-    <string name="last_saved_transfer_dated_format">%1$s %2$s → %3$s · %4$s</string>
+    <string name="last_saved_empty_prompt">Hôm nay chưa có khoản nào</string>
+    <string name="last_saved_txn_v2_format">%1$s · Túi %2$s</string>
+    <string name="last_saved_txn_v2_note_format">%1$s · Túi %2$s · %3$s</string>
+    <string name="last_saved_txn_v2_dated_format">%1$s · %2$s · Túi %3$s</string>
     <string name="last_saved_adjustment_format">Điều chỉnh %1$s · Túi %2$s</string>
     <string name="last_saved_adjustment_dated_format">Điều chỉnh %1$s · %2$s · Túi %3$s</string>
     <string name="cd_last_saved_row">Khoản vừa lưu: %1$s. Chạm để sửa</string>
     <string name="cd_last_saved_row_readonly">Khoản vừa lưu: %1$s</string>
     <string name="cd_undo_last_saved">Hoàn tác khoản vừa lưu</string>
-    <string name="post_save_today_spent_format">Hôm nay đã chi %1$s</string>
-    <string name="post_save_today_with_daily_format">Hôm nay đã chi %1$s · còn %2$s/ngày</string>
-    <string name="post_save_today_overspent_format">Hôm nay đã chi %1$s · đã vượt %2$s</string>
-    <string name="post_save_yesterday">Đã lưu vào Hôm qua</string>
-    <string name="post_save_day_before">Đã lưu vào Hôm kia</string>
-    <string name="post_save_other_date_format">Đã lưu vào %1$s</string>
     <string name="error_cannot_edit_adjustment">Không thể sửa khoản điều chỉnh số dư</string>
     <string name="draft_restored_notice">Đã khôi phục khoản đang nhập dở</string>
     <string name="notice_reminder_auto_stopped">Mình đã tạm dừng nhắc. Bật lại ở Cài đặt.</string>
-    <string name="notice_recap_auto_stopped">Mình đã tạm dừng tổng kết tuần. Bật lại ở Cài đặt.</string>
 
     <!-- Keypad -->
     <string name="key_0">0</string>
@@ -133,68 +104,40 @@
     <string name="key_dot">.</string>
     <string name="key_plus">+</string>
     <string name="key_minus">−</string>
+    <string name="key_clear">C</string>
     <string name="cd_key_backspace">Xóa một ký tự. Nhấn giữ để xóa hết</string>
     <string name="cd_key_tr">Triệu</string>
     <string name="cd_key_000">Ba số không</string>
     <string name="cd_key_dot">Dấu thập phân</string>
-    <string name="cd_key_plus">Cộng</string>
-    <string name="cd_key_minus">Trừ</string>
+    <string name="cd_key_plus">Chọn thu nhập</string>
+    <string name="cd_key_minus">Chọn chi tiêu</string>
+    <string name="cd_key_clear">Xóa hết</string>
 
-    <!-- History & Quick Categorize -->
-    <string name="history_title">Lịch sử</string>
+    <!-- Pockets & Pocket Detail -->
     <string name="history_search_hint">Tìm ghi chú hoặc số tiền</string>
-    <string name="cd_history_filter">Lọc các khoản</string>
     <string name="cd_history_clear_search">Xóa tìm kiếm</string>
-    <string name="history_uncategorized_banner_format">Chưa phân loại (%1$d)</string>
-    <string name="history_uncategorized_cta">Phân loại nhanh</string>
-    <string name="history_empty">Chưa có khoản nào. Thử ghi một khoản đầu tiên nhé.</string>
     <string name="history_empty_filtered">Không tìm thấy khoản nào phù hợp.</string>
-    <string name="history_day_no_spend">Không chi gì</string>
-    <string name="history_day_expense_format">Chi %1$s</string>
-    <string name="cd_history_day_expense_format">Tổng chi %1$s</string>
-    <string name="history_active_filter_badge">Đang lọc</string>
-    <string name="history_large_expenses_title">Khoản chi lớn nhất</string>
     <string name="history_load_more">Tải thêm</string>
     <string name="history_txn_deleted">Đã xóa khoản</string>
     <string name="txn_type_expense">Chi</string>
     <string name="txn_type_income">Thu</string>
-    <string name="txn_type_transfer">Chuyển túi</string>
-    <string name="txn_type_adjustment">Điều chỉnh số dư</string>
-    <string name="txn_transfer_title_format">%1$s → %2$s</string>
     <string name="txn_adjustment_title">Điều chỉnh số dư</string>
     <string name="cd_repeat_txn">Lặp lại khoản này</string>
     <string name="cd_delete_txn">Xóa khoản</string>
-
-    <string name="filter_sheet_title">Lọc các khoản</string>
     <string name="filter_all">Tất cả</string>
-    <string name="filter_type_label">Loại khoản</string>
-    <string name="filter_pocket_label">Túi</string>
-    <string name="filter_category_label">Danh mục</string>
-    <string name="filter_date_range_label">Khoảng thời gian</string>
-    <string name="filter_date_all">Mọi lúc</string>
-    <string name="filter_date_this_month">Tháng này</string>
-    <string name="filter_date_last_month">Tháng trước</string>
-    <string name="filter_date_7_days">7 ngày qua</string>
-    <string name="filter_date_30_days">30 ngày qua</string>
-    <string name="filter_uncategorized_only">Chỉ hiện chưa phân loại</string>
-    <string name="filter_reset">Đặt lại</string>
-    <string name="filter_apply">Áp dụng</string>
 
-    <string name="quick_categorize_title">Phân loại nhanh</string>
-    <string name="quick_categorize_progress_format">Khoản %1$d/%2$d</string>
-    <string name="quick_categorize_done_title">Đã phân loại xong</string>
-    <string name="quick_categorize_done_subtitle">Tất cả khoản chưa phân loại đã được xếp gọn.</string>
-    <string name="quick_categorize_skip">Bỏ qua</string>
-    <string name="quick_categorize_undo">Hoàn tác</string>
-    <string name="quick_categorize_bulk_prompt_format">Có %1$d khoản ghi chú giống \"%2$s\". Áp dụng cho tất cả?</string>
-    <string name="quick_categorize_bulk_apply_format">Áp dụng cho %1$d khoản</string>
-    <string name="quick_categorize_bulk_dismiss">Chỉ khoản này</string>
+    <string name="stats_month_title_format">Tháng %1$d/%2$d</string>
+    <string name="cd_prev_month">Tháng trước</string>
+    <string name="cd_next_month">Tháng sau</string>
 
-    <!-- Pockets & Balance Adjustment -->
-    <string name="pockets_title">Túi</string>
     <string name="pockets_add">Thêm túi</string>
     <string name="pockets_empty">Chưa có túi nào.</string>
-    <string name="pockets_archived_section">Đã lưu trữ</string>
+    <string name="pockets_total_label">Tổng các túi</string>
+    <string name="pockets_monthly_summary_format">Thu +%1$s · Chi −%2$s</string>
+    <string name="pockets_archived_toggle_format">Đã lưu trữ (%1$d)</string>
+    <string name="pocket_detail_balance_format">Số dư: %1$s</string>
+    <string name="pocket_detail_empty">Chưa có khoản nào trong tháng này.</string>
+    <string name="pocket_detail_adjust_short">Điều chỉnh</string>
     <string name="pocket_kind_cash">Tiền mặt</string>
     <string name="pocket_kind_bank">Ngân hàng</string>
     <string name="pocket_kind_ewallet">Ví điện tử</string>
@@ -226,126 +169,37 @@
     <string name="pocket_archived_notice">Đã lưu trữ túi</string>
     <string name="pocket_deleted_notice">Đã xóa túi</string>
     <string name="cd_more_actions">Tùy chọn khác</string>
-    <string name="action_toggle_sign">Đổi dấu âm/dương</string>
     <string name="cd_toggle_sign_positive">Số dương, chạm để đổi sang số âm</string>
     <string name="cd_toggle_sign_negative">Số âm, chạm để đổi sang số dương</string>
 
     <!-- Domain Errors -->
     <string name="error_invalid_amount">Số tiền chưa hợp lệ</string>
-    <string name="error_same_pocket">Túi nguồn và túi đích phải khác nhau</string>
     <string name="error_archived_pocket">Túi này đã lưu trữ</string>
-    <string name="error_invalid_category">Danh mục không hợp lệ</string>
     <string name="error_invalid_note">Ghi chú tối đa 200 ký tự</string>
     <string name="error_invalid_name">Tên không hợp lệ (1–50 ký tự)</string>
     <string name="error_zero_adjustment">Số dư thực tế đã khớp</string>
     <string name="error_pocket_has_txns">Túi đã có khoản ghi, chỉ có thể lưu trữ</string>
-    <string name="error_category_has_txns">Danh mục đã có khoản ghi</string>
     <string name="error_last_pocket">Cần giữ lại ít nhất một túi đang hoạt động</string>
     <string name="error_not_found">Không tìm thấy dữ liệu</string>
     <string name="error_generic_db">Chưa lưu được. Thử lại</string>
 
-    <!-- Secondary & M4 Route Labels -->
-    <string name="stats_title">Tổng quan</string>
+    <!-- Settings & Secondary Routes -->
     <string name="settings_title">Cài đặt</string>
-    <string name="categories_title">Danh mục</string>
     <string name="backup_title">Sao lưu &amp; Khôi phục</string>
     <string name="battery_guide_title">Hướng dẫn tối ưu pin</string>
     <string name="about_logs_title">Về ứng dụng</string>
     <string name="app_lock_setup_title">Khóa ứng dụng</string>
-    <string name="settings_manage_pockets">Quản lý túi</string>
-    <string name="settings_manage_categories">Quản lý danh mục</string>
 
-    <!-- Stats & Overview (MP-601..MP-605, MP-701, MP-702, MP-804) -->
-    <string name="stats_month_title_format">Tháng %1$d/%2$d</string>
-    <string name="cd_prev_month">Tháng trước</string>
-    <string name="cd_next_month">Tháng sau</string>
-    <string name="stats_expense_label">Chi tiêu</string>
-    <string name="stats_income_label">Thu nhập</string>
-    <string name="stats_net_label">Còn lại</string>
-    <string name="stats_mom_increase_format">+%1$d%% so với tháng trước</string>
-    <string name="stats_mom_decrease_format">%1$d%% so với tháng trước</string>
-    <string name="stats_mom_same">Bằng tháng trước</string>
-    <string name="stats_breakdown_title">Chi theo danh mục</string>
-    <string name="stats_breakdown_empty">Chưa có khoản chi nào trong tháng này.</string>
-    <string name="stats_category_count_format">%1$d khoản</string>
-    <string name="cd_stats_category_bar_format">%1$s: %2$s, chiếm %3$d%% tổng chi, %4$d khoản. Chạm để xem danh sách</string>
-
-    <string name="stats_budget_title">Ngân sách tháng</string>
-    <string name="stats_budget_set_cta">Đặt ngân sách</string>
-    <string name="stats_budget_edit_cta">Sửa</string>
-    <string name="stats_budget_empty_hint">Đặt một con số ngân sách để biết mỗi ngày còn tiêu được bao nhiêu.</string>
-    <string name="stats_budget_used_format">Đã chi %1$s / %2$s (%3$d%%)</string>
-    <string name="stats_budget_remaining_daily_format">Còn %1$s, tức %2$s/ngày</string>
-    <string name="stats_budget_remaining_only_format">Còn %1$s cho phần còn lại của tháng</string>
-    <string name="stats_budget_overspent_format">Đã vượt %1$s.</string>
-    <string name="stats_budget_overspent_action">Xem các khoản lớn?</string>
-    <string name="stats_budget_dialog_title">Ngân sách tháng</string>
-    <string name="stats_budget_dialog_label">Số tiền ngân sách (đồng)</string>
-    <string name="stats_budget_dialog_clear">Xóa ngân sách</string>
-    <string name="stats_budget_saved">Đã cập nhật ngân sách</string>
-    <string name="stats_budget_notif_rationale_body" formatted="false">Bật quyền thông báo để nhận cảnh báo nhẹ khi chi tiêu chạm mốc 80% hoặc 100% ngân sách tháng.</string>
-
-    <string name="stats_insights_title">Nhận xét</string>
-    <string name="insight_category_spike_format">%1$s tháng này %2$s, nhiều hơn tháng trước %3$s.</string>
-    <string name="insight_weekday_pattern_format">Bạn chi nhiều nhất vào %1$s.</string>
-    <string name="insight_uncategorized_backlog_format">Còn %1$d khoản chưa phân loại.</string>
-    <string name="weekday_monday">thứ Hai</string>
-    <string name="weekday_tuesday">thứ Ba</string>
-    <string name="weekday_wednesday">thứ Tư</string>
-    <string name="weekday_thursday">thứ Năm</string>
-    <string name="weekday_friday">thứ Sáu</string>
-    <string name="weekday_saturday">thứ Bảy</string>
-    <string name="weekday_sunday">Chủ nhật</string>
-
-    <string name="stats_calendar_title">Ngày đã ghi</string>
-    <string name="stats_calendar_summary_format">Đã ghi %1$d/%2$d ngày</string>
-    <string name="stats_calendar_legend_recorded">Đã ghi</string>
-    <string name="stats_calendar_legend_empty">Chưa ghi (chạm để thêm)</string>
-    <string name="cd_calendar_day_recorded_format">Ngày %1$d/%2$d: đã ghi</string>
-    <string name="cd_calendar_day_empty_format">Ngày %1$d/%2$d: chưa ghi, chạm để ghi bù</string>
-    <string name="cd_calendar_day_today_recorded_format">Hôm nay, ngày %1$d/%2$d: đã ghi</string>
-    <string name="cd_calendar_day_today_empty_format">Hôm nay, ngày %1$d/%2$d: chưa ghi, chạm để ghi</string>
-    <string name="cd_calendar_day_future_format">Ngày %1$d/%2$d: chưa tới</string>
-    <string name="cal_dow_mon">T2</string>
-    <string name="cal_dow_tue">T3</string>
-    <string name="cal_dow_wed">T4</string>
-    <string name="cal_dow_thu">T5</string>
-    <string name="cal_dow_fri">T6</string>
-    <string name="cal_dow_sat">T7</string>
-    <string name="cal_dow_sun">CN</string>
-
-    <string name="recap_title">Tổng kết tuần</string>
-    <string name="recap_period_format">%1$s – %2$s</string>
-    <string name="recap_summary_line_format">Tuần này: chi %1$s (%2$s) · ghi %3$d/7 ngày</string>
-    <string name="recap_summary_no_prev_format">Tuần này: chi %1$s · ghi %2$d/7 ngày</string>
-    <string name="recap_empty_week">Tuần này chưa có khoản nào được ghi.</string>
-    <string name="recap_action_categorize_format">Phân loại %1$d khoản</string>
-    <string name="recap_action_reconcile_format">Điều chỉnh số dư túi %1$s</string>
-    <string name="recap_action_backup_format">Sao lưu (%1$d khoản mới)</string>
-    <string name="recap_toggle_expand">Xem chi tiết</string>
-    <string name="recap_toggle_collapse">Thu gọn</string>
-    <string name="percent_increase_format">+%1$d%%</string>
-    <string name="percent_decrease_format">−%1$d%%</string>
-    <string name="percent_zero">0%%</string>
-
-    <string name="stats_widget_tip_text">Mẹo: Thêm widget Magic Pocket ra màn hình chính để ghi chi trong 1 chạm.</string>
-    <string name="cd_dismiss_tip">Ẩn gợi ý</string>
-
-    <!-- Settings (MP-1201, MP-901..MP-904) -->
     <string name="settings_section_entry">Ghi chép</string>
     <string name="settings_unit_title">Đơn vị nhập mặc định</string>
     <string name="settings_unit_k">Nghìn (25 = 25.000 ₫)</string>
     <string name="settings_unit_d">Đồng (25000 = 25.000 ₫)</string>
-    <string name="settings_budget_title">Ngân sách tháng</string>
-    <string name="settings_budget_unset">Chưa đặt</string>
-    <string name="settings_suggestion_title">Gợi ý danh mục thông minh</string>
-    <string name="settings_suggestion_subtitle">Tô sáng tối đa 2 danh mục phù hợp khi nhập</string>
     <string name="settings_haptics_title">Phản hồi rung nhẹ</string>
     <string name="settings_haptics_subtitle">Tôn trọng cài đặt rung của hệ thống</string>
     <string name="settings_sound_title">Âm thanh khi lưu</string>
     <string name="settings_sound_subtitle">Phát âm nhẹ mỗi khi lưu khoản</string>
 
-    <string name="settings_section_reminders">Nhắc nhở &amp; Tổng kết</string>
+    <string name="settings_section_reminders">Nhắc nhở</string>
     <string name="settings_daily_reminder_title">Nhắc ghi cuối ngày</string>
     <string name="settings_daily_reminder_paused_format">Đang tạm nghỉ · Hằng ngày %1$s</string>
     <string name="settings_daily_reminder_stopped">Đã tự dừng do ít phản hồi · Chạm công tắc để bật lại</string>
@@ -356,27 +210,17 @@
     <string name="settings_adaptive_reminder_apply">Đổi sang %1$s</string>
     <string name="settings_adaptive_reminder_dismiss">Giữ nguyên</string>
 
-    <string name="settings_weekly_recap_title">Tổng kết tuần</string>
-    <string name="settings_weekly_recap_time_format">Chủ nhật hằng tuần lúc %1$s</string>
-    <string name="settings_weekly_recap_stopped">Đã tự dừng sau 3 tuần chưa mở · Chạm công tắc để bật lại</string>
-    <string name="settings_weekly_recap_off">Tắt</string>
-    <string name="settings_recap_time_title">Giờ gửi tổng kết Chủ nhật</string>
-
     <string name="settings_battery_guide_title">Nhắc không hiện?</string>
     <string name="settings_battery_guide_subtitle">Hướng dẫn tắt tối ưu pin theo hãng máy</string>
 
-    <string name="settings_budget_alert_title">Cảnh báo ngưỡng ngân sách</string>
-    <string name="settings_budget_alert_subtitle">Nhắc khi chi tiêu tháng chạm mốc 80% và 100%</string>
     <string name="settings_notif_permission_rationale_title">Cần quyền thông báo</string>
-    <string name="settings_notif_permission_rationale_body">Magic Pocket chỉ gửi tối đa 1 nhắc mỗi ngày khi bạn chưa ghi và 1 tổng kết Chủ nhật. Có thể tắt bất cứ lúc nào.</string>
+    <string name="settings_notif_permission_rationale_body">Magic Pocket chỉ gửi tối đa 1 nhắc nhẹ mỗi ngày khi bạn chưa ghi. Có thể tắt bất cứ lúc nào.</string>
     <string name="settings_notif_permission_continue">Tiếp tục</string>
     <string name="settings_notif_permission_denied">Quyền thông báo đang bị tắt. Hãy bật trong cài đặt hệ thống.</string>
     <string name="settings_notif_permission_banner">Quyền thông báo hệ thống đang tắt nên nhắc nhở sẽ không hiện.</string>
     <string name="settings_open_system_settings">Mở cài đặt</string>
 
     <string name="settings_section_data">Dữ liệu &amp; Bảo mật</string>
-    <string name="settings_pockets_subtitle">Túi tiền mặt, ngân hàng, điều chỉnh số dư</string>
-    <string name="settings_categories_subtitle">Thêm, sửa, ẩn, sắp xếp, gộp danh mục</string>
     <string name="settings_backup_title">Sao lưu, Khôi phục &amp; Export CSV</string>
     <string name="settings_backup_last_format">Lần backup gần nhất: %1$s</string>
     <string name="settings_backup_never">Chưa từng sao lưu</string>
@@ -390,42 +234,11 @@
     <string name="settings_time_picker_confirm">Chọn</string>
     <string name="settings_time_picker_cancel">Hủy</string>
 
-    <!-- Categories Management (MP-501) -->
-    <string name="categories_tab_expense">Khoản chi</string>
-    <string name="categories_tab_income">Khoản thu</string>
-    <string name="categories_add">Thêm danh mục</string>
-    <string name="categories_sort_by_usage">Sắp xếp theo mức dùng</string>
-    <string name="categories_sorted_by_usage_notice">Đã sắp xếp lại theo mức dùng 30 ngày gần nhất</string>
-    <string name="categories_hidden_badge">Đang ẩn</string>
-    <string name="category_hidden_option_format">%1$s (Đang ẩn)</string>
-    <string name="categories_txn_count_format">%1$d khoản</string>
-    <string name="categories_action_hide">Ẩn</string>
-    <string name="categories_action_show">Hiện</string>
-    <string name="categories_action_merge">Gộp</string>
-    <string name="categories_action_delete">Xóa</string>
-    <string name="categories_dialog_add_title">Thêm danh mục</string>
-    <string name="categories_dialog_edit_title">Sửa danh mục</string>
-    <string name="categories_name_label">Tên danh mục</string>
-    <string name="categories_icon_label">Biểu tượng</string>
-    <string name="categories_color_label">Màu sắc</string>
-    <string name="categories_replace_delete_title">Xóa danh mục</string>
-    <string name="categories_replace_delete_body_format">Danh mục \"%1$s\" đang có %2$d khoản. Chọn danh mục thay thế trước khi xóa:</string>
-    <string name="categories_delete_confirm_empty_format">Xóa danh mục \"%1$s\"?</string>
-    <string name="categories_merge_title">Gộp danh mục</string>
-    <string name="categories_merge_body_format">Chuyển toàn bộ khoản từ \"%1$s\" sang danh mục đích rồi xóa \"%1$s\":</string>
-    <string name="categories_deleted_notice">Đã xóa danh mục</string>
-    <string name="categories_merged_notice">Đã gộp danh mục</string>
-    <string name="categories_saved_notice">Đã lưu danh mục</string>
-    <string name="cd_category_move_up">Di chuyển lên</string>
-    <string name="cd_category_move_down">Di chuyển xuống</string>
-    <string name="cd_category_icon_option_format">Biểu tượng %1$s</string>
-    <string name="cd_category_color_option_format">Màu %1$d</string>
-
-    <!-- Backup, Restore & CSV (MP-1001..MP-1004) -->
+    <!-- Backup, Restore & CSV -->
     <string name="backup_last_status_format">Lần backup gần nhất: %1$s</string>
     <string name="backup_never_status">Chưa có bản sao lưu nào.</string>
     <string name="backup_export_section">Sao lưu JSON</string>
-    <string name="backup_export_desc">Lưu toàn bộ túi, danh mục, các khoản thu chi và ngày không chi ra file JSON trên máy hoặc thẻ nhớ.</string>
+    <string name="backup_export_desc">Lưu toàn bộ túi và các khoản thu chi ra file JSON trên máy hoặc thẻ nhớ.</string>
     <string name="backup_encrypt_toggle_title">Mã hóa bằng mật khẩu (AES-256)</string>
     <string name="backup_encrypt_toggle_subtitle">Bảo vệ file sao lưu khi lưu trên bộ nhớ chung hoặc đám mây</string>
     <string name="backup_encrypt_dialog_title">Đặt mật khẩu file sao lưu</string>
@@ -447,7 +260,7 @@
     <string name="backup_restore_desc">Khôi phục toàn bộ dữ liệu từ file backup. App tự tạo bản an toàn trước khi ghi đè.</string>
     <string name="backup_restore_btn">Chọn file để khôi phục</string>
     <string name="backup_restore_confirm_title">Xác nhận khôi phục</string>
-    <string name="backup_restore_confirm_body_format">Sẽ thay thế dữ liệu hiện tại bằng %1$d khoản, %2$d túi, %3$d danh mục (sao lưu lúc %4$s).</string>
+    <string name="backup_restore_confirm_body_format">Sẽ thay thế dữ liệu hiện tại bằng %1$d khoản, %2$d túi (sao lưu lúc %3$s).</string>
     <string name="backup_restore_confirm_btn">Khôi phục ngay</string>
     <string name="backup_restore_success">Đã khôi phục dữ liệu thành công</string>
     <string name="backup_csv_section">Export CSV</string>
@@ -467,7 +280,7 @@
     <string name="backup_err_wrong_password">Mật khẩu giải mã chưa đúng hoặc file bị hỏng.</string>
     <string name="backup_err_io">Không thể đọc hoặc ghi file. Vui lòng thử lại.</string>
 
-    <!-- App Lock & Biometrics (MP-1101, MP-1102) -->
+    <!-- App Lock & Biometrics -->
     <string name="lock_setup_toggle_title">Bật khóa ứng dụng</string>
     <string name="lock_setup_toggle_subtitle">Khóa bằng sinh trắc học hoặc mã PIN, ẩn nội dung ở màn đa nhiệm</string>
     <string name="lock_setup_pin_required_hint">Cần đặt mã PIN 4–6 số làm phương án dự phòng khi sinh trắc học không khả dụng.</string>
@@ -491,7 +304,7 @@
     <string name="lock_pin_invalid_length">Mã PIN cần gồm 4 đến 6 chữ số</string>
     <string name="lock_pin_saved">Đã cập nhật mã PIN</string>
     <string name="lock_gate_title">Magic Pocket đang khóa</string>
-    <string name="lock_gate_subtitle">Xác thực để xem lịch sử, số dư và tổng quan</string>
+    <string name="lock_gate_subtitle">Xác thực để xem túi tiền và lịch sử giao dịch</string>
     <string name="lock_gate_pin_label">Nhập mã PIN</string>
     <string name="lock_gate_unlock_btn">Mở khóa</string>
     <string name="lock_gate_biometric_btn">Dùng sinh trắc học</string>
@@ -500,9 +313,11 @@
     <string name="biometric_prompt_title">Mở khóa Magic Pocket</string>
     <string name="biometric_prompt_subtitle">Xác thực để truy cập dữ liệu tài chính của bạn</string>
     <string name="biometric_prompt_negative">Dùng mã PIN</string>
+    <string name="lock_disable_confirm_title">Tắt khóa ứng dụng?</string>
+    <string name="lock_disable_confirm_body">Nhập mã PIN hiện tại để xác nhận tắt khóa ứng dụng.</string>
 
-    <!-- Battery Guide (MP-904) -->
-    <string name="battery_guide_intro">Một số hãng điện thoại tự tắt tác vụ nền để tiết kiệm pin, khiến thông báo nhắc cuối ngày hoặc tổng kết tuần đến trễ. Bạn có thể cho phép app chạy nền:</string>
+    <!-- Battery Guide -->
+    <string name="battery_guide_intro">Một số hãng điện thoại tự tắt tác vụ nền để tiết kiệm pin, khiến thông báo nhắc cuối ngày đến trễ. Bạn có thể cho phép app chạy nền:</string>
     <string name="battery_guide_samsung_title">Samsung (One UI)</string>
     <string name="battery_guide_samsung_steps">Cài đặt → Ứng dụng → Magic Pocket → Pin → Chọn "Không giới hạn".</string>
     <string name="battery_guide_xiaomi_title">Xiaomi / Redmi / POCO (MIUI / HyperOS)</string>
@@ -514,7 +329,7 @@
     <string name="battery_guide_open_settings">Mở cài đặt ứng dụng</string>
     <string name="battery_guide_open_failed">Không mở được cài đặt ứng dụng trên thiết bị này.</string>
 
-    <!-- About & Error Logs (MP-1206) -->
+    <!-- About & Error Logs -->
     <string name="about_privacy_title">Quyền riêng tư</string>
     <string name="about_privacy_body">Magic Pocket hoạt động hoàn toàn offline, không tài khoản, không quảng cáo, không thu thập dữ liệu hay quyền Internet.</string>
     <string name="about_support_title">Hỗ trợ &amp; Góp ý</string>
@@ -527,38 +342,20 @@
     <string name="about_logs_copied">Đã sao chép nhật ký lỗi</string>
     <string name="about_logs_cleared">Đã xóa nhật ký lỗi</string>
 
-    <string name="lock_disable_confirm_title">Tắt khóa ứng dụng?</string>
-    <string name="lock_disable_confirm_body">Nhập mã PIN hiện tại để xác nhận tắt khóa ứng dụng.</string>
-
-    <!-- Notifications, Widget & Tile (platform/*) -->
+    <!-- Notifications, Widget & Tile -->
     <string name="notif_channel_reminder_name">Nhắc ghi chi tiêu</string>
     <string name="notif_channel_reminder_desc">Nhắc nhẹ cuối ngày nếu hôm nay chưa ghi khoản nào</string>
-    <string name="notif_channel_recap_name">Tổng kết tuần</string>
-    <string name="notif_channel_recap_desc">Tóm tắt chi tiêu tuần vào tối Chủ nhật</string>
-    <string name="notif_channel_budget_name">Ngưỡng ngân sách</string>
-    <string name="notif_channel_budget_desc" formatted="false">Thông báo khi chi tiêu chạm mốc 80% hoặc 100% ngân sách tháng</string>
     <string name="notif_reminder_title">Nhắc ghi chi tiêu</string>
     <string name="notif_reminder_body_with_amount_format">Hôm nay đã chi %1$s. Còn khoản nào chưa ghi?</string>
-    <string name="notif_reminder_body_empty">Hôm nay chưa ghi gì. Có khoản nào không?</string>
+    <string name="notif_reminder_body_empty">Hôm nay chưa có khoản nào. Ghi nhanh nhé?</string>
     <string name="notif_reminder_body_hidden">Hôm nay bạn chưa ghi thêm khoản nào?</string>
     <string name="notif_reminder_action_quick_add">Ghi nhanh</string>
-    <string name="notif_reminder_action_no_spend">Không chi hôm nay</string>
-    <string name="notif_recap_title">Tổng kết tuần</string>
-    <string name="notif_recap_body_format">Tuần này: chi %1$s (%2$s) · ghi %3$d/7 ngày</string>
-    <string name="notif_recap_body_no_prev_format">Tuần này: chi %1$s · ghi %2$d/7 ngày</string>
-    <string name="notif_recap_body_hidden_format">Tuần này đã ghi %1$d/7 ngày. Chạm để xem tổng kết.</string>
-    <string name="notif_budget_80_title">Đã chạm 80% ngân sách tháng</string>
-    <string name="notif_budget_100_title">Đã chạm 100% ngân sách tháng</string>
-    <string name="notif_budget_body_format">Đã chi %1$s / %2$s trong tháng này.</string>
-    <string name="notif_budget_body_hidden_format">Chi tiêu tháng đã đạt mốc %1$d%% ngân sách.</string>
 
     <string name="widget_empty_today">Hôm nay chưa ghi</string>
-    <string name="widget_today_no_spend">Hôm nay không chi</string>
+    <string name="widget_today_recorded_summary">Hôm nay đã ghi</string>
     <string name="widget_today_recorded_hidden">Hôm nay đã ghi</string>
-    <string name="widget_add_expense_cta">+ Chi</string>
     <string name="widget_today_spent_format">Hôm nay %1$s</string>
-    <string name="widget_a11y_summary_format">%1$s. Chạm để ghi nhanh khoản chi</string>
+    <string name="widget_a11y_summary_format">%1$s. Chạm để ghi nhanh</string>
     <string name="widget_plus_cta">+</string>
-    <string name="cd_widget_add_expense">Ghi nhanh khoản chi</string>
     <string name="tile_label">Ghi nhanh</string>
 </resources>

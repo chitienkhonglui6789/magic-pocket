@@ -45,7 +45,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("MAGIC_POCKET_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("MAGIC_POCKET_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+        versionName = System.getenv("MAGIC_POCKET_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

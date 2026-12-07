@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +32,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.magicpocket.app.R
+import com.magicpocket.app.ui.theme.CardShape
+import com.magicpocket.app.ui.theme.KeypadKeyShape
 import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.PocketWithBalance
@@ -56,6 +59,8 @@ fun BalanceAdjustDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = CardShape,
         title = { Text(stringResource(R.string.pocket_adjust_title)) },
         text = {
             Column(
@@ -109,6 +114,12 @@ fun BalanceAdjustDialog(
                     )
                     FilledTonalButton(
                         onClick = { actualBalanceInput = toggleNumericSign(actualBalanceInput) },
+                        shape = KeypadKeyShape,
+                        colors =
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = semanticColors.surfaceSecondary,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier =
                             Modifier
@@ -175,7 +186,7 @@ fun BalanceAdjustDialog(
                 },
                 enabled = canConfirm,
             ) {
-                Text(stringResource(R.string.pocket_adjust_confirm))
+                Text(stringResource(R.string.btn_save))
             }
         },
         dismissButton = {

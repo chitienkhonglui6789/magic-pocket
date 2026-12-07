@@ -1,6 +1,5 @@
 package com.magicpocket.data.backup
 
-import com.magicpocket.data.db.dao.CategoryDao
 import com.magicpocket.data.db.dao.PocketDao
 import com.magicpocket.data.db.dao.TransactionDao
 import com.magicpocket.data.logging.AppLogger
@@ -18,7 +17,6 @@ import java.time.format.DateTimeFormatter
 
 class CsvExporter(
     private val transactionDao: TransactionDao,
-    private val categoryDao: CategoryDao,
     private val pocketDao: PocketDao,
     private val clock: AppClock,
     private val logger: AppLogger? = null,
@@ -34,7 +32,6 @@ class CsvExporter(
                 transactionDao
                     .getPeriodTransactions(startMillis, endMillis)
                     .sortedWith(compareBy({ it.occurredAt }, { it.id }))
-            val categoriesById = categoryDao.getAllOnce().associateBy { it.id }
             val pocketsById = pocketDao.getAllOnce().associateBy { it.id }
 
             buildString {
@@ -45,9 +42,7 @@ class CsvExporter(
                     val zonedDateTime = Instant.ofEpochMilli(tx.occurredAt).atZone(zoneId)
                     val dateStr = DATE_FORMATTER.format(zonedDateTime)
                     val timeStr = TIME_FORMATTER.format(zonedDateTime)
-                    val categoryName = tx.categoryId?.let { categoriesById[it]?.name }.orEmpty()
                     val pocketName = pocketsById[tx.pocketId]?.name.orEmpty()
-                    val toPocketName = tx.toPocketId?.let { pocketsById[it]?.name }.orEmpty()
                     val note = tx.note.orEmpty()
 
                     append(formatCsvField(dateStr))
@@ -58,11 +53,7 @@ class CsvExporter(
                     append(',')
                     append(tx.amount.toString())
                     append(',')
-                    append(formatSafeTextField(categoryName))
-                    append(',')
                     append(formatSafeTextField(pocketName))
-                    append(',')
-                    append(formatSafeTextField(toPocketName))
                     append(',')
                     append(formatSafeTextField(note))
                     append(CRLF)
@@ -93,7 +84,7 @@ class CsvExporter(
         private const val TAG = "CsvExporter"
         const val UTF8_BOM = "\uFEFF"
         const val CRLF = "\r\n"
-        const val CSV_HEADER = "date,time,type,amount_vnd,category,pocket,to_pocket,note"
+        const val CSV_HEADER = "date,time,type,amount_vnd,pocket,note"
 
         private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")

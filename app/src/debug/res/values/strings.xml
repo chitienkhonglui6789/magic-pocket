@@ -7,7 +7,6 @@
     <string name="dogfood_section_sources">Nguồn ghi khoản mới</string>
     <string name="dogfood_metric_recorded_days">Số ngày đã ghi</string>
     <string name="dogfood_metric_txns_per_day">Trung bình khoản / ngày</string>
-    <string name="dogfood_metric_uncategorized">Tỷ lệ chưa phân loại</string>
     <string name="dogfood_metric_edited_1m">Sửa trong 1 phút sau lưu</string>
     <string name="dogfood_metric_undo_count">Số lần Hoàn tác</string>
     <string name="dogfood_metric_open_to_save">Thời gian mở → lưu</string>

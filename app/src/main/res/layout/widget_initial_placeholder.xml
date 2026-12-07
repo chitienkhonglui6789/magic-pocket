@@ -15,7 +15,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="@string/widget_empty_today"
-        android:textColor="#6B655E"
+        android:textColor="#111827"
         android:textSize="15sp" />
 
     <TextView
@@ -25,7 +25,7 @@
         android:background="@drawable/widget_placeholder_cta_bg"
         android:paddingHorizontal="14dp"
         android:paddingVertical="8dp"
-        android:text="@string/widget_add_expense_cta"
+        android:text="@string/widget_plus_cta"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:textStyle="bold" />

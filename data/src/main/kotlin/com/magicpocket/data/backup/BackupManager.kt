@@ -2,12 +2,8 @@ package com.magicpocket.data.backup
 
 import androidx.room.withTransaction
 import com.magicpocket.data.db.MagicPocketDatabase
-import com.magicpocket.data.db.dao.CategoryDao
-import com.magicpocket.data.db.dao.DayMarkDao
 import com.magicpocket.data.db.dao.PocketDao
 import com.magicpocket.data.db.dao.TransactionDao
-import com.magicpocket.data.db.entity.CategoryEntity
-import com.magicpocket.data.db.entity.DayMarkEntity
 import com.magicpocket.data.db.entity.PocketEntity
 import com.magicpocket.data.db.entity.TransactionEntity
 import com.magicpocket.data.logging.AppLogger
@@ -16,8 +12,6 @@ import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppError
 import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.BackupError
-import com.magicpocket.domain.model.CategoryKind
-import com.magicpocket.domain.model.DayMarkKind
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
@@ -39,9 +33,7 @@ import java.io.OutputStream
 class BackupManager(
     private val database: MagicPocketDatabase,
     private val pocketDao: PocketDao,
-    private val categoryDao: CategoryDao,
     private val transactionDao: TransactionDao,
-    private val dayMarkDao: DayMarkDao,
     private val preferencesRepository: PreferencesRepository,
     private val safetyBackupStore: SafetyBackupStore,
     private val clock: AppClock,
@@ -72,40 +64,17 @@ class BackupManager(
                             createdAt = entity.createdAt,
                         )
                     }
-                val categories =
-                    categoryDao.getAllOnce().map { entity ->
-                        BackupCategoryDto(
-                            id = entity.id,
-                            name = entity.name,
-                            iconKey = entity.iconKey,
-                            colorIndex = entity.colorIndex,
-                            kind = entity.kind,
-                            sortOrder = entity.sortOrder,
-                            isHidden = entity.isHidden,
-                            createdAt = entity.createdAt,
-                        )
-                    }
                 val transactions =
                     transactionDao.getAllOnce().map { entity ->
-                        BackupTransactionDto(
+                        BackupTransactionDtoV2(
                             id = entity.id,
                             type = entity.type,
                             amount = entity.amount,
-                            categoryId = entity.categoryId,
                             pocketId = entity.pocketId,
-                            toPocketId = entity.toPocketId,
                             note = entity.note,
                             occurredAt = entity.occurredAt,
                             createdAt = entity.createdAt,
                             updatedAt = entity.updatedAt,
-                        )
-                    }
-                val dayMarks =
-                    dayMarkDao.getAllOnce().map { entity ->
-                        BackupDayMarkDto(
-                            dateEpochDay = entity.dateEpochDay,
-                            kind = entity.kind,
-                            createdAt = entity.createdAt,
                         )
                     }
 
@@ -113,40 +82,33 @@ class BackupManager(
                 // Export portable preferences only; explicitly exclude pinHash, pinSalt,
                 // lockEnabled, lockTimeoutSec, and draft.
                 val settings =
-                    BackupSettingsDto(
+                    BackupSettingsDtoV2(
                         unit = prefs.unit.name,
-                        monthlyBudget = prefs.monthlyBudget?.amountVnd,
                         reminderEnabled = prefs.reminderEnabled,
                         reminderMinuteOfDay = prefs.reminderMinuteOfDay,
-                        recapEnabled = prefs.recapEnabled,
-                        recapMinuteOfDay = prefs.recapMinuteOfDay,
                         soundOnSave = prefs.soundOnSave,
                         hapticsEnabled = prefs.hapticsEnabled,
-                        categorySuggestionEnabled = prefs.categorySuggestionEnabled,
                         hideAmountsInNotificationsWhenLocked = prefs.hideAmountsInNotificationsWhenLocked,
-                        budgetAlertEnabled = prefs.budgetAlertEnabled,
                     )
 
                 val data =
-                    BackupDataV1(
+                    BackupDataV2(
                         pockets = pockets,
-                        categories = categories,
                         transactions = transactions,
-                        dayMarks = dayMarks,
                         settings = settings,
                     )
                 val checksum = BackupChecksum.computeDataChecksum(data)
                 val payload =
-                    BackupPayloadV1(
-                        format = BackupPayloadV1.BACKUP_FORMAT,
-                        version = BackupPayloadV1.BACKUP_VERSION,
+                    BackupPayloadV2(
+                        format = BackupPayloadV2.BACKUP_FORMAT,
+                        version = BackupPayloadV2.BACKUP_VERSION,
                         schemaVersion = MagicPocketDatabase.VERSION,
                         createdAt = clock.nowMillis(),
                         appVersion = appVersion,
                         checksum = checksum,
                         data = data,
                     )
-                AppResult.Success(json.encodeToString(BackupPayloadV1.serializer(), payload))
+                AppResult.Success(json.encodeToString(BackupPayloadV2.serializer(), payload))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -288,14 +250,14 @@ class BackupManager(
                 ?: return AppResult.Failure(AppError.Backup(BackupError.INVALID_FORMAT))
 
         val format = (rootObject["format"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (format != BackupPayloadV1.BACKUP_FORMAT) {
+        if (format != BackupPayloadV2.BACKUP_FORMAT) {
             return AppResult.Failure(AppError.Backup(BackupError.INVALID_FORMAT))
         }
 
         val version =
             (rootObject["version"] as? JsonPrimitive)?.intOrNull
                 ?: return AppResult.Failure(AppError.Backup(BackupError.INVALID_FORMAT))
-        if (version != BackupPayloadV1.BACKUP_VERSION) {
+        if (version !in BackupPayloadV1.BACKUP_VERSION..BackupPayloadV2.BACKUP_VERSION) {
             return AppResult.Failure(AppError.Backup(BackupError.UNSUPPORTED_VERSION))
         }
 
@@ -325,12 +287,20 @@ class BackupManager(
             return AppResult.Failure(AppError.Backup(BackupError.CHECKSUM_MISMATCH))
         }
 
+        return when (version) {
+            BackupPayloadV2.BACKUP_VERSION -> prepareV2Restore(rawJson)
+            BackupPayloadV1.BACKUP_VERSION -> prepareV1Restore(rawJson)
+            else -> AppResult.Failure(AppError.Backup(BackupError.UNSUPPORTED_VERSION))
+        }
+    }
+
+    private fun prepareV2Restore(rawJson: String): AppResult<PreparedRestore> {
         val payload =
-            runCatching { json.decodeFromString(BackupPayloadV1.serializer(), rawJson) }
+            runCatching { json.decodeFromString(BackupPayloadV2.serializer(), rawJson) }
                 .getOrNull()
                 ?: return AppResult.Failure(AppError.Backup(BackupError.INVALID_FORMAT))
 
-        validateDataIntegrity(payload.data)?.let { error ->
+        validateDataIntegrityV2(payload.data)?.let { error ->
             return AppResult.Failure(error)
         }
 
@@ -340,10 +310,98 @@ class BackupManager(
                 appVersion = payload.appVersion,
                 transactionCount = payload.data.transactions.size,
                 pocketCount = payload.data.pockets.size,
-                categoryCount = payload.data.categories.size,
-                dayMarkCount = payload.data.dayMarks.size,
             )
-        return AppResult.Success(PreparedRestore(summary = summary, payload = payload))
+        return AppResult.Success(
+            PreparedRestore(
+                summary = summary,
+                pockets = payload.data.pockets,
+                transactions = payload.data.transactions,
+                settings = payload.data.settings,
+            ),
+        )
+    }
+
+    private fun prepareV1Restore(rawJson: String): AppResult<PreparedRestore> {
+        val payload =
+            runCatching { json.decodeFromString(BackupPayloadV1.serializer(), rawJson) }
+                .getOrNull()
+                ?: return AppResult.Failure(AppError.Backup(BackupError.INVALID_FORMAT))
+
+        validateDataIntegrityV1(payload.data)?.let { error ->
+            return AppResult.Failure(error)
+        }
+
+        val normalizedTransactions = convertV1Transactions(payload.data.transactions)
+        val normalizedSettings =
+            BackupSettingsDtoV2(
+                unit = payload.data.settings.unit,
+                reminderEnabled = payload.data.settings.reminderEnabled,
+                reminderMinuteOfDay = payload.data.settings.reminderMinuteOfDay,
+                soundOnSave = payload.data.settings.soundOnSave,
+                hapticsEnabled = payload.data.settings.hapticsEnabled,
+                hideAmountsInNotificationsWhenLocked =
+                    payload.data.settings.hideAmountsInNotificationsWhenLocked,
+            )
+        val summary =
+            RestoreSummary(
+                createdAtMillis = payload.createdAt,
+                appVersion = payload.appVersion,
+                transactionCount = normalizedTransactions.size,
+                pocketCount = payload.data.pockets.size,
+            )
+        return AppResult.Success(
+            PreparedRestore(
+                summary = summary,
+                pockets = payload.data.pockets,
+                transactions = normalizedTransactions,
+                settings = normalizedSettings,
+            ),
+        )
+    }
+
+    private fun convertV1Transactions(v1Transactions: List<BackupTransactionDto>): List<BackupTransactionDtoV2> {
+        var nextId = (v1Transactions.maxOfOrNull { it.id } ?: 0L) + 1L
+        val result = ArrayList<BackupTransactionDtoV2>(v1Transactions.size)
+        for (tx in v1Transactions) {
+            if (tx.type == V1_TYPE_TRANSFER) {
+                val toPocketId = tx.toPocketId ?: continue
+                result +=
+                    BackupTransactionDtoV2(
+                        id = nextId++,
+                        type = TransactionType.ADJUSTMENT.name,
+                        amount = -tx.amount,
+                        pocketId = tx.pocketId,
+                        note = tx.note,
+                        occurredAt = tx.occurredAt,
+                        createdAt = tx.createdAt,
+                        updatedAt = tx.updatedAt,
+                    )
+                result +=
+                    BackupTransactionDtoV2(
+                        id = nextId++,
+                        type = TransactionType.ADJUSTMENT.name,
+                        amount = tx.amount,
+                        pocketId = toPocketId,
+                        note = tx.note,
+                        occurredAt = tx.occurredAt,
+                        createdAt = tx.createdAt,
+                        updatedAt = tx.updatedAt,
+                    )
+            } else {
+                result +=
+                    BackupTransactionDtoV2(
+                        id = tx.id,
+                        type = tx.type,
+                        amount = tx.amount,
+                        pocketId = tx.pocketId,
+                        note = tx.note,
+                        occurredAt = tx.occurredAt,
+                        createdAt = tx.createdAt,
+                        updatedAt = tx.updatedAt,
+                    )
+            }
+        }
+        return result
     }
 
     suspend fun executeRestore(prepared: PreparedRestore): AppResult<RestoreSummary> {
@@ -357,9 +415,8 @@ class BackupManager(
             try {
                 safetyBackupStore.writePreRestoreBackup(safetyBackupJson)
 
-                val data = prepared.payload.data
                 val pocketEntities =
-                    data.pockets.map { dto ->
+                    prepared.pockets.map { dto ->
                         PocketEntity(
                             id = dto.id,
                             name = dto.name.trim(),
@@ -370,36 +427,13 @@ class BackupManager(
                             createdAt = dto.createdAt,
                         )
                     }
-                val categoryEntities =
-                    data.categories.map { dto ->
-                        CategoryEntity(
-                            id = dto.id,
-                            name = dto.name.trim(),
-                            iconKey = dto.iconKey,
-                            colorIndex = dto.colorIndex,
-                            kind = dto.kind,
-                            sortOrder = dto.sortOrder,
-                            isHidden = dto.isHidden,
-                            createdAt = dto.createdAt,
-                        )
-                    }
-                val dayMarkEntities =
-                    data.dayMarks.map { dto ->
-                        DayMarkEntity(
-                            dateEpochDay = dto.dateEpochDay,
-                            kind = dto.kind,
-                            createdAt = dto.createdAt,
-                        )
-                    }
                 val transactionEntities =
-                    data.transactions.map { dto ->
+                    prepared.transactions.map { dto ->
                         TransactionEntity(
                             id = dto.id,
                             type = dto.type,
                             amount = dto.amount,
-                            categoryId = dto.categoryId,
                             pocketId = dto.pocketId,
-                            toPocketId = dto.toPocketId,
                             note = dto.note?.trim()?.ifEmpty { null },
                             occurredAt = dto.occurredAt,
                             createdAt = dto.createdAt,
@@ -409,18 +443,14 @@ class BackupManager(
 
                 database.withTransaction {
                     transactionDao.deleteAll()
-                    dayMarkDao.deleteAll()
-                    categoryDao.deleteAll()
                     pocketDao.deleteAll()
 
                     pocketDao.insertAll(pocketEntities)
-                    categoryDao.insertAll(categoryEntities)
-                    dayMarkDao.insertAll(dayMarkEntities)
                     transactionDao.insertAll(transactionEntities)
                 }
 
-                val restoredSettings = prepared.payload.data.settings
-                val activePocketIds = data.pockets.filter { !it.isArchived }.map { it.id }
+                val restoredSettings = prepared.settings
+                val activePocketIds = prepared.pockets.filter { !it.isArchived }.map { it.id }
                 val firstActivePocketId = activePocketIds.firstOrNull()
 
                 val prefsResult =
@@ -432,27 +462,16 @@ class BackupManager(
                         val restoredUnit =
                             AmountUnit.entries.firstOrNull { it.name == restoredSettings.unit }
                                 ?: AmountUnit.K
-                        val restoredBudget =
-                            restoredSettings.monthlyBudget
-                                ?.takeIf { it in 1L..Money.MAX_AMOUNT.amountVnd }
-                                ?.let(::Money)
                         current.copy(
                             unit = restoredUnit,
-                            monthlyBudget = restoredBudget,
                             reminderEnabled = restoredSettings.reminderEnabled,
                             reminderMinuteOfDay = restoredSettings.reminderMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
-                            recapEnabled = restoredSettings.recapEnabled,
-                            recapMinuteOfDay = restoredSettings.recapMinuteOfDay.coerceIn(0, MAX_MINUTE_OF_DAY),
                             soundOnSave = restoredSettings.soundOnSave,
                             hapticsEnabled = restoredSettings.hapticsEnabled,
-                            categorySuggestionEnabled = restoredSettings.categorySuggestionEnabled,
                             hideAmountsInNotificationsWhenLocked =
                                 restoredSettings.hideAmountsInNotificationsWhenLocked,
-                            budgetAlertEnabled = restoredSettings.budgetAlertEnabled,
-                            savedEntryCount = maxOf(current.savedEntryCount, data.transactions.size),
+                            savedEntryCount = maxOf(current.savedEntryCount, prepared.transactions.size),
                             draft = null,
-                            budgetAlerted = emptyMap(),
-                            insightsShown = emptyMap(),
                             lastSelectedPocketId = resolvedLastPocketId,
                         )
                     }
@@ -470,54 +489,11 @@ class BackupManager(
         }
     }
 
-    private fun validateDataIntegrity(data: BackupDataV1): AppError.Backup? {
+    private fun validateDataIntegrityV2(data: BackupDataV2): AppError.Backup? {
         val maxAmount = Money.MAX_AMOUNT.amountVnd
-
-        val pocketIds = HashSet<Long>(data.pockets.size)
-        val pocketsById = HashMap<Long, BackupPocketDto>(data.pockets.size)
-        var activePocketCount = 0
-        for (pocket in data.pockets) {
-            if (pocket.id <= 0L) return AppError.Backup(BackupError.INVALID_FORMAT)
-            if (!pocketIds.add(pocket.id)) return AppError.Backup(BackupError.BROKEN_REFERENCE)
-            if (DomainValidator.validateName(pocket.name) == null) {
-                return AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-            if (PocketKind.entries.none { it.name == pocket.kind }) {
-                return AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-            if (pocket.initialBalance !in -maxAmount..maxAmount) {
-                return AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-            if (!pocket.isArchived) activePocketCount++
-            pocketsById[pocket.id] = pocket
-        }
-        if (activePocketCount == 0) {
-            return AppError.Backup(BackupError.BROKEN_REFERENCE)
-        }
-
-        val categoryIds = HashSet<Long>(data.categories.size)
-        val categoriesById = HashMap<Long, BackupCategoryDto>(data.categories.size)
-        for (category in data.categories) {
-            if (category.id <= 0L) return AppError.Backup(BackupError.INVALID_FORMAT)
-            if (!categoryIds.add(category.id)) return AppError.Backup(BackupError.BROKEN_REFERENCE)
-            if (DomainValidator.validateName(category.name) == null) {
-                return AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-            if (CategoryKind.entries.none { it.name == category.kind }) {
-                return AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-            categoriesById[category.id] = category
-        }
-
-        val dayMarkEpochDays = HashSet<Long>(data.dayMarks.size)
-        for (mark in data.dayMarks) {
-            if (!dayMarkEpochDays.add(mark.dateEpochDay)) {
-                return AppError.Backup(BackupError.BROKEN_REFERENCE)
-            }
-            if (DayMarkKind.entries.none { it.name == mark.kind }) {
-                return AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-        }
+        val pocketsById =
+            validatePockets(data.pockets, maxAmount)
+                .let { (map, error) -> if (error != null) return error else map }
 
         val txnIds = HashSet<Long>(data.transactions.size)
         for (tx in data.transactions) {
@@ -537,33 +513,98 @@ class BackupManager(
             }
 
             when (txType) {
-                TransactionType.EXPENSE -> {
+                TransactionType.EXPENSE,
+                TransactionType.INCOME,
+                -> {
+                    if (tx.amount !in 1L..maxAmount) return AppError.Backup(BackupError.INVALID_FORMAT)
+                }
+
+                TransactionType.ADJUSTMENT -> {
+                    if (tx.amount == 0L || tx.amount !in -maxAmount..maxAmount) {
+                        return AppError.Backup(BackupError.INVALID_FORMAT)
+                    }
+                }
+            }
+        }
+
+        if (AmountUnit.entries.none { it.name == data.settings.unit }) {
+            return AppError.Backup(BackupError.INVALID_FORMAT)
+        }
+
+        return null
+    }
+
+    private fun validateDataIntegrityV1(data: BackupDataV1): AppError.Backup? {
+        val maxAmount = Money.MAX_AMOUNT.amountVnd
+        val pocketsById =
+            validatePockets(data.pockets, maxAmount)
+                .let { (map, error) -> if (error != null) return error else map }
+
+        val categoryIds = HashSet<Long>(data.categories.size)
+        val categoriesById = HashMap<Long, BackupCategoryDto>(data.categories.size)
+        for (category in data.categories) {
+            if (category.id <= 0L) return AppError.Backup(BackupError.INVALID_FORMAT)
+            if (!categoryIds.add(category.id)) return AppError.Backup(BackupError.BROKEN_REFERENCE)
+            if (DomainValidator.validateName(category.name) == null) {
+                return AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+            if (category.kind != V1_TYPE_EXPENSE && category.kind != V1_TYPE_INCOME) {
+                return AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+            categoriesById[category.id] = category
+        }
+
+        val dayMarkEpochDays = HashSet<Long>(data.dayMarks.size)
+        for (mark in data.dayMarks) {
+            if (!dayMarkEpochDays.add(mark.dateEpochDay)) {
+                return AppError.Backup(BackupError.BROKEN_REFERENCE)
+            }
+            if (mark.kind != V1_DAY_MARK_NO_SPEND) {
+                return AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+        }
+
+        val txnIds = HashSet<Long>(data.transactions.size)
+        for (tx in data.transactions) {
+            if (tx.id <= 0L) return AppError.Backup(BackupError.INVALID_FORMAT)
+            if (!txnIds.add(tx.id)) return AppError.Backup(BackupError.BROKEN_REFERENCE)
+
+            if (tx.pocketId !in pocketsById) {
+                return AppError.Backup(BackupError.BROKEN_REFERENCE)
+            }
+
+            if (tx.note != null && tx.note.length > NoteNormalizer.MAX_NOTE_LENGTH) {
+                return AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+
+            when (tx.type) {
+                V1_TYPE_EXPENSE -> {
                     if (tx.amount !in 1L..maxAmount) return AppError.Backup(BackupError.INVALID_FORMAT)
                     if (tx.toPocketId != null) return AppError.Backup(BackupError.INVALID_FORMAT)
                     if (tx.categoryId != null) {
                         val category =
                             categoriesById[tx.categoryId]
                                 ?: return AppError.Backup(BackupError.BROKEN_REFERENCE)
-                        if (category.kind != CategoryKind.EXPENSE.name) {
+                        if (category.kind != V1_TYPE_EXPENSE) {
                             return AppError.Backup(BackupError.INVALID_FORMAT)
                         }
                     }
                 }
 
-                TransactionType.INCOME -> {
+                V1_TYPE_INCOME -> {
                     if (tx.amount !in 1L..maxAmount) return AppError.Backup(BackupError.INVALID_FORMAT)
                     if (tx.toPocketId != null) return AppError.Backup(BackupError.INVALID_FORMAT)
                     if (tx.categoryId != null) {
                         val category =
                             categoriesById[tx.categoryId]
                                 ?: return AppError.Backup(BackupError.BROKEN_REFERENCE)
-                        if (category.kind != CategoryKind.INCOME.name) {
+                        if (category.kind != V1_TYPE_INCOME) {
                             return AppError.Backup(BackupError.INVALID_FORMAT)
                         }
                     }
                 }
 
-                TransactionType.TRANSFER -> {
+                V1_TYPE_TRANSFER -> {
                     if (tx.amount !in 1L..maxAmount) return AppError.Backup(BackupError.INVALID_FORMAT)
                     if (tx.categoryId != null) return AppError.Backup(BackupError.INVALID_FORMAT)
                     val toPocketId = tx.toPocketId ?: return AppError.Backup(BackupError.BROKEN_REFERENCE)
@@ -571,12 +612,16 @@ class BackupManager(
                     if (toPocketId == tx.pocketId) return AppError.Backup(BackupError.INVALID_FORMAT)
                 }
 
-                TransactionType.ADJUSTMENT -> {
+                V1_TYPE_ADJUSTMENT -> {
                     if (tx.amount == 0L || tx.amount !in -maxAmount..maxAmount) {
                         return AppError.Backup(BackupError.INVALID_FORMAT)
                     }
                     if (tx.categoryId != null) return AppError.Backup(BackupError.INVALID_FORMAT)
                     if (tx.toPocketId != null) return AppError.Backup(BackupError.INVALID_FORMAT)
+                }
+
+                else -> {
+                    return AppError.Backup(BackupError.INVALID_FORMAT)
                 }
             }
         }
@@ -593,8 +638,43 @@ class BackupManager(
         return null
     }
 
+    private fun validatePockets(
+        pockets: List<BackupPocketDto>,
+        maxAmount: Long,
+    ): Pair<Map<Long, BackupPocketDto>, AppError.Backup?> {
+        val pocketIds = HashSet<Long>(pockets.size)
+        val pocketsById = HashMap<Long, BackupPocketDto>(pockets.size)
+        var activePocketCount = 0
+        for (pocket in pockets) {
+            if (pocket.id <= 0L) return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.INVALID_FORMAT)
+            if (!pocketIds.add(pocket.id)) {
+                return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.BROKEN_REFERENCE)
+            }
+            if (DomainValidator.validateName(pocket.name) == null) {
+                return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+            if (PocketKind.entries.none { it.name == pocket.kind }) {
+                return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+            if (pocket.initialBalance !in -maxAmount..maxAmount) {
+                return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.INVALID_FORMAT)
+            }
+            if (!pocket.isArchived) activePocketCount++
+            pocketsById[pocket.id] = pocket
+        }
+        if (activePocketCount == 0) {
+            return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.BROKEN_REFERENCE)
+        }
+        return pocketsById to null
+    }
+
     companion object {
         private const val TAG = "BackupManager"
         private const val MAX_MINUTE_OF_DAY = 23 * 60 + 59
+        private const val V1_TYPE_EXPENSE = "EXPENSE"
+        private const val V1_TYPE_INCOME = "INCOME"
+        private const val V1_TYPE_TRANSFER = "TRANSFER"
+        private const val V1_TYPE_ADJUSTMENT = "ADJUSTMENT"
+        private const val V1_DAY_MARK_NO_SPEND = "NO_SPEND"
     }
 }

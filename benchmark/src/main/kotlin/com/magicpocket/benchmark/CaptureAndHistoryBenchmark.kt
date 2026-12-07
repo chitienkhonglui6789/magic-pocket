@@ -27,14 +27,15 @@ class CaptureAndHistoryBenchmark {
             compilationMode = CompilationMode.Partial(),
         ) {
             startActivityAndWait()
+            checkNotNull(device.wait(Until.findObject(By.text("−")), FIND_TIMEOUT_MS)).click()
             checkNotNull(device.wait(Until.findObject(By.text("2")), FIND_TIMEOUT_MS)).click()
             checkNotNull(device.wait(Until.findObject(By.text("5")), FIND_TIMEOUT_MS)).click()
-            checkNotNull(device.wait(Until.findObject(By.text("Lưu & tiếp")), FIND_TIMEOUT_MS)).click()
+            checkNotNull(device.wait(Until.findObject(By.text("Lưu")), FIND_TIMEOUT_MS)).click()
             device.waitForIdle()
 
-            checkNotNull(device.wait(Until.findObject(By.text("Lịch sử")), FIND_TIMEOUT_MS)).click()
+            checkNotNull(device.wait(Until.findObject(By.text("Túi tiền")), FIND_TIMEOUT_MS)).click()
             device.waitForIdle()
-            checkNotNull(device.wait(Until.findObject(By.text("Tổng quan")), FIND_TIMEOUT_MS)).click()
+            checkNotNull(device.wait(Until.findObject(By.text("Tiền mặt")), FIND_TIMEOUT_MS)).click()
             device.waitForIdle()
         }
     }
@@ -63,7 +64,9 @@ class CaptureAndHistoryBenchmark {
             },
         ) {
             startActivityAndWait()
-            checkNotNull(device.wait(Until.findObject(By.text("Lịch sử")), FIND_TIMEOUT_MS)).click()
+            checkNotNull(device.wait(Until.findObject(By.text("Túi tiền")), FIND_TIMEOUT_MS)).click()
+            device.waitForIdle()
+            checkNotNull(device.wait(Until.findObject(By.text("Tiền mặt")), FIND_TIMEOUT_MS)).click()
             device.waitForIdle()
 
             repeat(2) {
@@ -78,7 +81,7 @@ class CaptureAndHistoryBenchmark {
                     attempts++
                 }
                 checkNotNull(loadMoreButton) {
-                    "Expected 'Tải thêm' button in History list after seeding 5,020 transactions"
+                    "Expected 'Tải thêm' button in PocketDetail list after seeding 5,020 transactions"
                 }.click()
                 device.waitForIdle()
             }

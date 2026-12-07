@@ -6,14 +6,12 @@ import com.magicpocket.app.di.DogfoodStatsSnapshot
 import com.magicpocket.app.di.DogfoodTelemetryHook
 import com.magicpocket.app.di.EntryLaunchSource
 import com.magicpocket.domain.model.TransactionType
-import com.magicpocket.domain.repository.DayMarkRepository
 import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.time.AppClock
 import com.magicpocket.domain.time.TimeBounds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -21,7 +19,6 @@ import kotlin.math.roundToInt
 class DebugDogfoodTracker(
     context: Context,
     private val transactionRepository: TransactionRepository,
-    private val dayMarkRepository: DayMarkRepository,
     private val preferencesRepository: PreferencesRepository,
     private val clock: AppClock,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -92,11 +89,8 @@ class DebugDogfoodTracker(
             val todayEpochDay = TimeBounds.todayEpochDay(clock)
             val appPrefs = preferencesRepository.getSnapshot()
             val txns = transactionRepository.getPeriodTransactions(0L, Long.MAX_VALUE)
-            val dayMarks = dayMarkRepository.observeByRange(0L, todayEpochDay).first()
 
             val recordedDays = HashSet<Long>()
-            var categorizableCount = 0
-            var uncategorizedCount = 0
             var earliestDay = todayEpochDay
 
             for (tx in txns) {
@@ -105,16 +99,6 @@ class DebugDogfoodTracker(
                 if (tx.type != TransactionType.ADJUSTMENT) {
                     recordedDays += txDay
                 }
-                if (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.INCOME) {
-                    categorizableCount++
-                    if (tx.categoryId == null) {
-                        uncategorizedCount++
-                    }
-                }
-            }
-            for (mark in dayMarks) {
-                recordedDays += mark.dateEpochDay
-                if (mark.dateEpochDay < earliestDay) earliestDay = mark.dateEpochDay
             }
 
             if (appPrefs.installedAtMillis > 0L) {
@@ -135,12 +119,6 @@ class DebugDogfoodTracker(
                     "%.1f",
                     txns.size.toDouble() / totalDaysObserved.toDouble(),
                 )
-            val uncategorizedPercent =
-                if (categorizableCount == 0) {
-                    0
-                } else {
-                    ((uncategorizedCount.toDouble() / categorizableCount) * 100.0).roundToInt()
-                }
 
             val totalSaved = prefs.getInt(KEY_TOTAL_SAVED, 0)
             val edited1m = prefs.getInt(KEY_EDITED_WITHIN_1M, 0)
@@ -170,9 +148,6 @@ class DebugDogfoodTracker(
                 totalDaysObserved = totalDaysObserved,
                 recordedDaysPercent = recordedDaysPercent,
                 averageTxnsPerDay = avgTxns,
-                uncategorizedCount = uncategorizedCount,
-                totalCategorizableCount = categorizableCount,
-                uncategorizedPercent = uncategorizedPercent,
                 totalSavedCount = totalSaved,
                 editedWithinOneMinuteCount = edited1m,
                 editedWithinOneMinutePercent = edited1mPercent,

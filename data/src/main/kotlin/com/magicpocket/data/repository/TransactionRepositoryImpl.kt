@@ -1,10 +1,7 @@
 package com.magicpocket.data.repository
 
-import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
-import com.magicpocket.data.db.MagicPocketDatabase
-import com.magicpocket.data.db.dao.CategoryDao
-import com.magicpocket.data.db.dao.DayMarkDao
+import com.magicpocket.data.db.dao.PocketTypeTotalRow
 import com.magicpocket.data.db.dao.TransactionDao
 import com.magicpocket.data.db.dao.TypeTotalRow
 import com.magicpocket.data.logging.AppLogger
@@ -13,30 +10,22 @@ import com.magicpocket.data.mapper.toEntity
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppError
 import com.magicpocket.domain.model.AppResult
-import com.magicpocket.domain.model.CategoryKind
 import com.magicpocket.domain.model.Money
+import com.magicpocket.domain.model.PocketMonthlySummary
 import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionFilter
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
 import com.magicpocket.domain.parser.AmountParser
-import com.magicpocket.domain.repository.CategorySpendAggregate
 import com.magicpocket.domain.repository.PeriodTotals
 import com.magicpocket.domain.repository.TransactionRepository
-import com.magicpocket.domain.time.TimeBounds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.time.ZoneId
 import java.util.Locale
 
 class TransactionRepositoryImpl(
-    private val database: MagicPocketDatabase,
     private val transactionDao: TransactionDao,
-    private val categoryDao: CategoryDao,
-    private val dayMarkDao: DayMarkDao,
     private val logger: AppLogger? = null,
 ) : TransactionRepository {
     override fun observeByPeriod(
@@ -44,6 +33,42 @@ class TransactionRepositoryImpl(
         endMillis: Long,
     ): Flow<List<Transaction>> =
         transactionDao.observeByPeriod(startMillis, endMillis).map { list -> list.map { it.toDomain() } }
+
+    override fun observeByPocketAndPeriod(
+        pocketId: Long,
+        startMillis: Long,
+        endMillis: Long,
+    ): Flow<List<Transaction>> =
+        transactionDao
+            .observeByPocketAndPeriod(pocketId, startMillis, endMillis)
+            .map { list -> list.map { it.toDomain() } }
+
+    override fun observePocketMonthlySummaries(
+        startMillis: Long,
+        endMillis: Long,
+    ): Flow<List<PocketMonthlySummary>> =
+        transactionDao.observePocketTotals(startMillis, endMillis).map(::mapPocketMonthlySummaries)
+
+    override fun observePocketMonthlySummary(
+        pocketId: Long,
+        startMillis: Long,
+        endMillis: Long,
+    ): Flow<PocketMonthlySummary> =
+        transactionDao.observePocketTotalsById(pocketId, startMillis, endMillis).map { rows ->
+            var income = 0L
+            var expense = 0L
+            for (row in rows) {
+                when (row.type) {
+                    TransactionType.INCOME.name -> income = row.total
+                    TransactionType.EXPENSE.name -> expense = row.total
+                }
+            }
+            PocketMonthlySummary(
+                pocketId = pocketId,
+                incomeTotal = Money(income),
+                expenseTotal = Money(expense),
+            )
+        }
 
     override fun observeFiltered(
         filter: TransactionFilter,
@@ -60,11 +85,6 @@ class TransactionRepositoryImpl(
         transactionDao.observeRecent(limit.coerceAtLeast(1)).map { list -> list.map { it.toDomain() } }
 
     override fun observeLatest(): Flow<Transaction?> = transactionDao.observeLatest().map { it?.toDomain() }
-
-    override fun observeUncategorizedCount(): Flow<Int> = transactionDao.observeUncategorizedCount()
-
-    override fun observeUncategorized(): Flow<List<Transaction>> =
-        transactionDao.observeUncategorized().map { list -> list.map { it.toDomain() } }
 
     override suspend fun getById(id: Long): Transaction? = transactionDao.getById(id)?.toDomain()
 
@@ -114,76 +134,11 @@ class TransactionRepositoryImpl(
             AppResult.Failure(AppError.Database(e.javaClass.simpleName))
         }
 
-    override suspend fun bulkAssignCategory(
-        transactionIds: List<Long>,
-        categoryId: Long,
-    ): AppResult<Int> {
-        if (transactionIds.isEmpty()) return AppResult.Success(0)
-        return try {
-            database.withTransaction {
-                val category =
-                    categoryDao.getById(categoryId)
-                        ?: return@withTransaction AppResult.Failure(AppError.NotFound("Category"))
-                val expectedType =
-                    when (category.kind) {
-                        CategoryKind.EXPENSE.name -> TransactionType.EXPENSE.name
-                        CategoryKind.INCOME.name -> TransactionType.INCOME.name
-                        else -> TransactionType.EXPENSE.name
-                    }
-                var updated = 0
-                transactionIds.distinct().chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
-                    updated +=
-                        transactionDao.bulkAssignCategoryChunk(
-                            ids = chunk,
-                            categoryId = categoryId,
-                            expectedType = expectedType,
-                        )
-                }
-                AppResult.Success(updated)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger?.e(TAG, "TXN_BULK_ASSIGN_FAILED", e)
-            AppResult.Failure(AppError.Database(e.javaClass.simpleName))
-        }
-    }
-
-    override fun observeRecordedEpochDays(
-        startMillis: Long,
-        endMillis: Long,
-        zoneId: ZoneId,
-    ): Flow<Set<Long>> {
-        if (endMillis <= startMillis) {
-            return flowOf(emptySet())
-        }
-        val startEpochDay = TimeBounds.epochDayOf(startMillis, zoneId)
-        val endEpochDay = TimeBounds.epochDayOf((endMillis - 1L).coerceAtLeast(startMillis), zoneId)
-        return combine(
-            transactionDao.observeOccurredAtInRange(startMillis, endMillis),
-            dayMarkDao.observeByRange(startEpochDay, endEpochDay),
-        ) { timestamps, dayMarks ->
-            val days = LinkedHashSet<Long>(timestamps.size + dayMarks.size)
-            for (ts in timestamps) {
-                days.add(TimeBounds.epochDayOf(ts, zoneId))
-            }
-            for (mark in dayMarks) {
-                days.add(mark.dateEpochDay)
-            }
-            days
-        }
-    }
-
     override suspend fun countAll(): Int = transactionDao.countAll()
 
     override suspend fun countSince(millis: Long): Int = transactionDao.countSince(millis)
 
     override suspend fun getAllNotes(limit: Int): List<String> = transactionDao.getAllNotes(limit.coerceAtLeast(1))
-
-    override suspend fun getRecentForCategory(
-        categoryId: Long,
-        limit: Int,
-    ): List<Transaction> = transactionDao.getRecentForCategory(categoryId, limit.coerceAtLeast(1)).map { it.toDomain() }
 
     override suspend fun getLastAdjustmentMillis(): Long? = transactionDao.getLastAdjustmentMillis()
 
@@ -198,18 +153,6 @@ class TransactionRepositoryImpl(
         startMillis: Long,
         endMillis: Long,
     ): PeriodTotals = mapPeriodTotals(transactionDao.getPeriodTotals(startMillis, endMillis))
-
-    override suspend fun getCategorySpend(
-        startMillis: Long,
-        endMillis: Long,
-    ): List<CategorySpendAggregate> =
-        transactionDao.getCategorySpend(startMillis, endMillis).map { row ->
-            CategorySpendAggregate(
-                categoryId = row.categoryId,
-                total = Money(row.total),
-                count = row.count,
-            )
-        }
 
     override fun observeTotals(
         startMillis: Long,
@@ -231,10 +174,25 @@ class TransactionRepositoryImpl(
         )
     }
 
-    override suspend fun getCategoryUsageCountsSince(sinceMillis: Long): Map<Long, Int> =
-        transactionDao
-            .getCategoryUsageCountsSince(sinceMillis)
-            .associate { it.categoryId to it.count }
+    private fun mapPocketMonthlySummaries(rows: List<PocketTypeTotalRow>): List<PocketMonthlySummary> {
+        val byPocket = LinkedHashMap<Long, Pair<Long, Long>>()
+        for (row in rows) {
+            val (income, expense) = byPocket[row.pocketId] ?: (0L to 0L)
+            byPocket[row.pocketId] =
+                when (row.type) {
+                    TransactionType.INCOME.name -> row.total to expense
+                    TransactionType.EXPENSE.name -> income to row.total
+                    else -> income to expense
+                }
+        }
+        return byPocket.map { (pocketId, totals) ->
+            PocketMonthlySummary(
+                pocketId = pocketId,
+                incomeTotal = Money(totals.first),
+                expenseTotal = Money(totals.second),
+            )
+        }
+    }
 
     private fun buildFilterQuery(
         filter: TransactionFilter,
@@ -245,16 +203,8 @@ class TransactionRepositoryImpl(
         val args = mutableListOf<Any>()
 
         filter.pocketId?.let { pocketId ->
-            whereClauses += "(pocketId = ? OR toPocketId = ?)"
+            whereClauses += "pocketId = ?"
             args += pocketId
-            args += pocketId
-        }
-
-        if (filter.uncategorizedOnly) {
-            whereClauses += "categoryId IS NULL AND type IN ('EXPENSE', 'INCOME')"
-        } else if (filter.categoryId != null) {
-            whereClauses += "categoryId = ?"
-            args += filter.categoryId!!
         }
 
         filter.type?.let { type ->
@@ -342,6 +292,5 @@ class TransactionRepositoryImpl(
 
     companion object {
         private const val TAG = "TransactionRepository"
-        private const val SQLITE_MAX_BIND_PARAMS = 900
     }
 }

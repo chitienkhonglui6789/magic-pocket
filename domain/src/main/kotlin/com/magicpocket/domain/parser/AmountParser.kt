@@ -11,8 +11,6 @@ sealed interface AmountParseResult {
 
     data class Valid(
         val amount: Money,
-        val hasOperator: Boolean,
-        val hasTrailingOperator: Boolean,
     ) : AmountParseResult
 
     data class NonPositive(
@@ -40,8 +38,8 @@ enum class KeypadToken {
     D000,
     DOT,
     TR,
-    PLUS,
-    MINUS,
+    SELECT_INCOME,
+    SELECT_EXPENSE,
     BACKSPACE,
     CLEAR,
 }
@@ -63,61 +61,14 @@ object AmountParser {
         rawInput: String,
         unit: AmountUnit,
     ): AmountParseResult {
-        val trimmed = rawInput.trim().replace(" ", "")
+        val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return AmountParseResult.Empty
 
-        val hasTrailingOperator = isOperator(trimmed.last())
-        val expr = if (hasTrailingOperator) trimmed.dropLast(1) else trimmed
-        if (expr.isEmpty()) return AmountParseResult.InvalidSyntax
-        if (isOperator(expr.first()) || isOperator(expr.last())) {
-            return AmountParseResult.InvalidSyntax
-        }
-
-        val terms = mutableListOf<String>()
-        val operators = mutableListOf<Char>()
-        val currentTerm = StringBuilder()
-
-        for (ch in expr) {
-            if (isOperator(ch)) {
-                if (currentTerm.isEmpty()) return AmountParseResult.InvalidSyntax
-                terms += currentTerm.toString()
-                currentTerm.clear()
-                operators += if (ch == '+') '+' else '-'
-            } else {
-                currentTerm.append(ch)
-            }
-        }
-        if (currentTerm.isEmpty()) return AmountParseResult.InvalidSyntax
-        terms += currentTerm.toString()
-
-        var sum = BigInteger.ZERO
-        for (index in terms.indices) {
-            val termValue = parseTerm(terms[index], unit) ?: return AmountParseResult.InvalidSyntax
-            sum =
-                if (index == 0 || operators[index - 1] == '+') {
-                    sum.add(termValue)
-                } else {
-                    sum.subtract(termValue)
-                }
-        }
-
-        val hasOperator = operators.isNotEmpty() || hasTrailingOperator
+        val value = parseTerm(trimmed, unit) ?: return AmountParseResult.InvalidSyntax
         return when {
-            sum <= BigInteger.ZERO -> {
-                AmountParseResult.NonPositive(sum.clampToLong())
-            }
-
-            sum > MAX_AMOUNT_BIG -> {
-                AmountParseResult.ExceedsCap(sum.clampToLong())
-            }
-
-            else -> {
-                AmountParseResult.Valid(
-                    amount = Money(sum.toLong()),
-                    hasOperator = hasOperator,
-                    hasTrailingOperator = hasTrailingOperator,
-                )
-            }
+            value <= BigInteger.ZERO -> AmountParseResult.NonPositive(value.clampToLong())
+            value > MAX_AMOUNT_BIG -> AmountParseResult.ExceedsCap(value.clampToLong())
+            else -> AmountParseResult.Valid(amount = Money(value.toLong()))
         }
     }
 
@@ -125,8 +76,8 @@ object AmountParser {
         current: String,
         token: KeypadToken,
         unit: AmountUnit,
-    ): String {
-        return when (token) {
+    ): String =
+        when (token) {
             KeypadToken.CLEAR -> {
                 ""
             }
@@ -139,20 +90,19 @@ object AmountParser {
                 }
             }
 
-            KeypadToken.PLUS, KeypadToken.MINUS -> {
-                val op = if (token == KeypadToken.PLUS) '+' else '−'
-                when {
-                    current.isEmpty() -> current
-                    isOperator(current.last()) -> current.dropLast(1) + op
-                    current.last() == '.' -> current
-                    else -> current + op
-                }
+            KeypadToken.SELECT_INCOME,
+            KeypadToken.SELECT_EXPENSE,
+            -> {
+                current
             }
 
             KeypadToken.TR -> {
-                if (unit != AmountUnit.K) return current
-                val term = currentTerm(current)
-                if (term.isEmpty() || term.contains("tr") || term.endsWith(".")) {
+                if (unit != AmountUnit.K ||
+                    current.isEmpty() ||
+                    current == "0" ||
+                    current.contains("tr") ||
+                    current.endsWith(".")
+                ) {
                     current
                 } else {
                     current + "tr"
@@ -160,24 +110,21 @@ object AmountParser {
             }
 
             KeypadToken.DOT -> {
-                if (unit != AmountUnit.K) return current
-                val term = currentTerm(current)
-                if (term.contains('.') || term.contains("tr")) {
+                if (unit != AmountUnit.K || current.contains('.') || current.contains("tr")) {
                     current
-                } else if (term.isEmpty()) {
-                    current + "0."
+                } else if (current.isEmpty()) {
+                    "0."
                 } else {
                     current + "."
                 }
             }
 
             KeypadToken.D000 -> {
-                val term = currentTerm(current)
                 val maxIntDigits = maxIntDigitsFor(unit)
                 when {
-                    term.contains("tr") || term.contains('.') -> current
-                    term.isEmpty() || term == "0" -> current
-                    term.length + 3 > maxIntDigits -> current
+                    current.contains("tr") || current.contains('.') -> current
+                    current.isEmpty() || current == "0" -> current
+                    current.length + 3 > maxIntDigits -> current
                     else -> current + "000"
                 }
             }
@@ -196,7 +143,6 @@ object AmountParser {
                 appendDigit(current, digitChar(token), unit)
             }
         }
-    }
 
     fun sanitizeOnUnitSwitch(
         current: String,
@@ -209,32 +155,9 @@ object AmountParser {
             }
 
             AmountUnit.D -> {
-                val stripped = current.replace("tr", "").replace(".", "")
-                val result = StringBuilder()
-                val termBuffer = StringBuilder()
-
-                fun flushTerm() {
-                    if (termBuffer.isNotEmpty()) {
-                        val normalized = termBuffer.toString().trimStart('0').ifEmpty { "0" }
-                        result.append(normalized.take(MAX_D_INT_DIGITS))
-                        termBuffer.clear()
-                    }
-                }
-
-                for (ch in stripped) {
-                    if (isOperator(ch)) {
-                        if (termBuffer.isNotEmpty()) {
-                            flushTerm()
-                            result.append(if (ch == '+') '+' else '−')
-                        } else if (result.isNotEmpty() && isOperator(result.last())) {
-                            result.setCharAt(result.length - 1, if (ch == '+') '+' else '−')
-                        }
-                    } else if (ch.isDigit()) {
-                        termBuffer.append(ch)
-                    }
-                }
-                flushTerm()
-                result.toString()
+                val digitsOnly = current.replace("tr", "").replace(".", "").filter { it.isDigit() }
+                if (digitsOnly.isEmpty()) return ""
+                digitsOnly.trimStart('0').ifEmpty { "0" }.take(MAX_D_INT_DIGITS)
             }
         }
     }
@@ -244,28 +167,27 @@ object AmountParser {
         digit: Char,
         unit: AmountUnit,
     ): String {
-        val term = currentTerm(current)
-        if (term.contains("tr")) return current
+        if (current.contains("tr")) return current
 
-        val dotIndex = term.indexOf('.')
+        val dotIndex = current.indexOf('.')
         if (dotIndex >= 0) {
-            val decimals = term.length - dotIndex - 1
+            val decimals = current.length - dotIndex - 1
             return if (decimals >= MAX_DECIMALS) current else current + digit
         }
 
-        if (term == "0") {
+        if (current == "0") {
             return if (digit == '0') current else current.dropLast(1) + digit
         }
 
         val maxIntDigits = maxIntDigitsFor(unit)
-        return if (term.length >= maxIntDigits) current else current + digit
+        return if (current.length >= maxIntDigits) current else current + digit
     }
 
     private fun parseTerm(
         term: String,
         unit: AmountUnit,
-    ): BigInteger? {
-        return when (unit) {
+    ): BigInteger? =
+        when (unit) {
             AmountUnit.K -> {
                 val match = K_TERM_REGEX.matchEntire(term) ?: return null
                 val intPart = match.groupValues[1]
@@ -284,20 +206,12 @@ object AmountParser {
                 BigInteger(term)
             }
         }
-    }
-
-    private fun currentTerm(expr: String): String {
-        val lastOpIndex = expr.indexOfLast { isOperator(it) }
-        return if (lastOpIndex < 0) expr else expr.substring(lastOpIndex + 1)
-    }
 
     private fun maxIntDigitsFor(unit: AmountUnit): Int =
         when (unit) {
             AmountUnit.K -> MAX_K_INT_DIGITS
             AmountUnit.D -> MAX_D_INT_DIGITS
         }
-
-    private fun isOperator(ch: Char): Boolean = ch == '+' || ch == '-' || ch == '−'
 
     private fun digitChar(token: KeypadToken): Char =
         when (token) {

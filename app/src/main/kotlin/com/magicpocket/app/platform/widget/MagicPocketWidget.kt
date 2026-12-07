@@ -3,18 +3,19 @@ package com.magicpocket.app.platform.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Row
@@ -57,13 +58,12 @@ class MagicPocketWidget : GlanceAppWidget() {
                             startMillis = todayStart,
                             endMillis = todayEnd,
                         )
-                    val todayMark = container.dayMarkRepository.get(todayEpochDay)
                     val todayExpenseVnd =
                         todayTxns
                             .filter { it.type == TransactionType.EXPENSE }
                             .sumOf { it.amount.amountVnd }
                     WidgetSnapshot(
-                        hasRecordedToday = todayTxns.isNotEmpty() || todayMark != null,
+                        hasRecordedToday = todayTxns.isNotEmpty(),
                         todayExpense = Money(todayExpenseVnd),
                         hideAmount = prefs.lockEnabled && prefs.hideAmountsInNotificationsWhenLocked,
                     )
@@ -77,12 +77,10 @@ class MagicPocketWidget : GlanceAppWidget() {
             }
 
         provideContent {
-            GlanceTheme {
-                WidgetContent(
-                    context = context,
-                    state = widgetState,
-                )
-            }
+            WidgetContent(
+                context = context,
+                state = widgetState,
+            )
         }
     }
 
@@ -91,10 +89,10 @@ class MagicPocketWidget : GlanceAppWidget() {
         context: Context,
         state: WidgetSnapshot,
     ) {
-        val addExpenseIntent =
+        val quickAddIntent =
             Intent(
                 Intent.ACTION_VIEW,
-                "magicpocket://add?type=expense".toUri(),
+                "magicpocket://add".toUri(),
                 context,
                 MainActivity::class.java,
             ).apply {
@@ -120,64 +118,72 @@ class MagicPocketWidget : GlanceAppWidget() {
                 }
 
                 else -> {
-                    context.getString(R.string.widget_today_no_spend)
+                    context.getString(R.string.widget_today_recorded_summary)
                 }
             }
 
-        val ctaText =
-            if (state.hasRecordedToday) {
-                context.getString(R.string.widget_plus_cta)
-            } else {
-                context.getString(R.string.widget_add_expense_cta)
-            }
-
+        val ctaText = context.getString(R.string.widget_plus_cta)
         val cdLabel = context.getString(R.string.widget_a11y_summary_format, statusText)
 
-        Row(
+        Box(
             modifier =
                 GlanceModifier
                     .fillMaxSize()
-                    .background(GlanceTheme.colors.surface)
-                    .cornerRadius(20.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .clickable(actionStartActivity(addExpenseIntent))
+                    .background(WidgetBorderColor)
+                    .cornerRadius(16.dp)
+                    .padding(1.dp)
+                    .clickable(actionStartActivity(quickAddIntent))
                     .semantics {
                         contentDescription = cdLabel
                     },
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = statusText,
-                modifier = GlanceModifier.defaultWeight(),
-                style =
-                    TextStyle(
-                        color = GlanceTheme.colors.onSurface,
-                        fontSize = 15.sp,
-                        fontWeight = if (state.hasRecordedToday) FontWeight.Bold else FontWeight.Medium,
-                    ),
-                maxLines = 1,
-            )
-
-            Spacer(modifier = GlanceModifier.width(12.dp))
-
-            Box(
+            Row(
                 modifier =
                     GlanceModifier
-                        .background(GlanceTheme.colors.primary)
-                        .cornerRadius(18.dp)
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .background(WidgetSurfaceColor)
+                        .cornerRadius(15.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = ctaText,
+                    text = statusText,
+                    modifier = GlanceModifier.defaultWeight(),
                     style =
                         TextStyle(
-                            color = GlanceTheme.colors.onPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
+                            color =
+                                if (state.hasRecordedToday) {
+                                    WidgetPrimaryTextColor
+                                } else {
+                                    WidgetSecondaryTextColor
+                                },
+                            fontSize = 15.sp,
+                            fontWeight = if (state.hasRecordedToday) FontWeight.Bold else FontWeight.Medium,
                         ),
                     maxLines = 1,
                 )
+
+                Spacer(modifier = GlanceModifier.width(12.dp))
+
+                Box(
+                    modifier =
+                        GlanceModifier
+                            .background(WidgetCtaBgColor)
+                            .cornerRadius(16.dp)
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = ctaText,
+                        style =
+                            TextStyle(
+                                color = WidgetCtaTextColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -187,4 +193,37 @@ class MagicPocketWidget : GlanceAppWidget() {
         val todayExpense: Money,
         val hideAmount: Boolean,
     )
+
+    private companion object {
+        val WidgetSurfaceColor =
+            ColorProvider(
+                day = Color(0xFFFFFFFF),
+                night = Color(0xFF121418),
+            )
+        val WidgetBorderColor =
+            ColorProvider(
+                day = Color(0xFFE5E7EB),
+                night = Color(0xFF2B303B),
+            )
+        val WidgetPrimaryTextColor =
+            ColorProvider(
+                day = Color(0xFF111827),
+                night = Color(0xFFF3F4F6),
+            )
+        val WidgetSecondaryTextColor =
+            ColorProvider(
+                day = Color(0xFF6B7280),
+                night = Color(0xFF9CA3AF),
+            )
+        val WidgetCtaBgColor =
+            ColorProvider(
+                day = Color(0xFF171717),
+                night = Color(0xFFF3F4F6),
+            )
+        val WidgetCtaTextColor =
+            ColorProvider(
+                day = Color(0xFFFFFFFF),
+                night = Color(0xFF111827),
+            )
+    }
 }

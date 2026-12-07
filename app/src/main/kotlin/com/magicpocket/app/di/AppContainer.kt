@@ -14,27 +14,17 @@ import com.magicpocket.data.db.MagicPocketDatabase
 import com.magicpocket.data.logging.AppLogger
 import com.magicpocket.data.logging.LocalLogRepositoryImpl
 import com.magicpocket.data.preferences.PreferencesDataStore
-import com.magicpocket.data.repository.CategoryRepositoryImpl
-import com.magicpocket.data.repository.DayMarkRepositoryImpl
 import com.magicpocket.data.repository.PocketRepositoryImpl
 import com.magicpocket.data.repository.TransactionRepositoryImpl
-import com.magicpocket.domain.logic.CategorySuggester
 import com.magicpocket.domain.repository.AppErrorLogRepository
-import com.magicpocket.domain.repository.CategoryRepository
-import com.magicpocket.domain.repository.DayMarkRepository
 import com.magicpocket.domain.repository.PocketRepository
 import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.time.AppClock
 import com.magicpocket.domain.usecase.AddTransaction
 import com.magicpocket.domain.usecase.DeleteTransaction
-import com.magicpocket.domain.usecase.GetMonthlyStats
-import com.magicpocket.domain.usecase.GetWeeklyRecap
 import com.magicpocket.domain.usecase.ReconcilePocketBalance
-import com.magicpocket.domain.usecase.RefreshCategorySortOrder
 import com.magicpocket.domain.usecase.RestoreDeletedTransaction
-import com.magicpocket.domain.usecase.SyncBudgetAlertState
-import com.magicpocket.domain.usecase.ToggleNoSpendDay
 import com.magicpocket.domain.usecase.UpdateTransaction
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -83,28 +73,9 @@ class AppContainer(
         )
     }
 
-    val categoryRepository: CategoryRepository by lazy {
-        CategoryRepositoryImpl(
-            database = database,
-            categoryDao = database.categoryDao(),
-            transactionDao = database.transactionDao(),
-            logger = logger,
-        )
-    }
-
     val transactionRepository: TransactionRepository by lazy {
         TransactionRepositoryImpl(
-            database = database,
             transactionDao = database.transactionDao(),
-            categoryDao = database.categoryDao(),
-            dayMarkDao = database.dayMarkDao(),
-            logger = logger,
-        )
-    }
-
-    val dayMarkRepository: DayMarkRepository by lazy {
-        DayMarkRepositoryImpl(
-            dayMarkDao = database.dayMarkDao(),
             logger = logger,
         )
     }
@@ -120,9 +91,7 @@ class AppContainer(
         BackupManager(
             database = database,
             pocketDao = database.pocketDao(),
-            categoryDao = database.categoryDao(),
             transactionDao = database.transactionDao(),
-            dayMarkDao = database.dayMarkDao(),
             preferencesRepository = preferencesRepository,
             safetyBackupStore = safetyBackupStore,
             clock = clock,
@@ -135,7 +104,6 @@ class AppContainer(
     val csvExporter: CsvExporter by lazy {
         CsvExporter(
             transactionDao = database.transactionDao(),
-            categoryDao = database.categoryDao(),
             pocketDao = database.pocketDao(),
             clock = clock,
             logger = logger,
@@ -143,15 +111,10 @@ class AppContainer(
         )
     }
 
-    val categorySuggester: CategorySuggester by lazy {
-        CategorySuggester()
-    }
-
     val addTransaction: AddTransaction by lazy {
         AddTransaction(
             transactionRepository = transactionRepository,
             pocketRepository = pocketRepository,
-            categoryRepository = categoryRepository,
             preferencesRepository = preferencesRepository,
             clock = clock,
         )
@@ -161,8 +124,6 @@ class AppContainer(
         UpdateTransaction(
             transactionRepository = transactionRepository,
             pocketRepository = pocketRepository,
-            categoryRepository = categoryRepository,
-            preferencesRepository = preferencesRepository,
             clock = clock,
         )
     }
@@ -170,16 +131,12 @@ class AppContainer(
     val deleteTransaction: DeleteTransaction by lazy {
         DeleteTransaction(
             transactionRepository = transactionRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
         )
     }
 
     val restoreDeletedTransaction: RestoreDeletedTransaction by lazy {
         RestoreDeletedTransaction(
             transactionRepository = transactionRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
         )
     }
 
@@ -190,56 +147,9 @@ class AppContainer(
         )
     }
 
-    val refreshCategorySortOrder: RefreshCategorySortOrder by lazy {
-        RefreshCategorySortOrder(
-            categoryRepository = categoryRepository,
-            transactionRepository = transactionRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
-        )
-    }
-
-    val syncBudgetAlertState: SyncBudgetAlertState by lazy {
-        SyncBudgetAlertState(
-            transactionRepository = transactionRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
-        )
-    }
-
-    val toggleNoSpendDay: ToggleNoSpendDay by lazy {
-        ToggleNoSpendDay(
-            dayMarkRepository = dayMarkRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
-        )
-    }
-
-    val getMonthlyStats: GetMonthlyStats by lazy {
-        GetMonthlyStats(
-            transactionRepository = transactionRepository,
-            categoryRepository = categoryRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
-        )
-    }
-
-    val getWeeklyRecap: GetWeeklyRecap by lazy {
-        GetWeeklyRecap(
-            transactionRepository = transactionRepository,
-            dayMarkRepository = dayMarkRepository,
-            categoryRepository = categoryRepository,
-            pocketRepository = pocketRepository,
-            preferencesRepository = preferencesRepository,
-            clock = clock,
-        )
-    }
-
     val notificationHelper: NotificationHelper by lazy {
         NotificationHelper(
             context = appContext,
-            preferencesRepository = preferencesRepository,
-            ioDispatcher = ioDispatcher,
         )
     }
 
@@ -262,13 +172,8 @@ class AppContainer(
     val shortcutRefreshHook: ShortcutRefreshHook by lazy {
         ShortcutUpdater(
             context = appContext,
-            categoryRepository = categoryRepository,
-            transactionRepository = transactionRepository,
-            clock = clock,
         )
     }
-
-    val budgetAlertNotifier: BudgetAlertNotifier by lazy { notificationHelper }
 
     val reminderSchedulerHook: ReminderSchedulerHook by lazy {
         ReminderScheduler(
@@ -285,7 +190,6 @@ class AppContainer(
         DogfoodTelemetryBridge.createHook(
             context = appContext,
             transactionRepository = transactionRepository,
-            dayMarkRepository = dayMarkRepository,
             preferencesRepository = preferencesRepository,
             clock = clock,
             ioDispatcher = ioDispatcher,

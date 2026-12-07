@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -20,6 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+val PillShape = CircleShape
+val KeypadKeyShape = RoundedCornerShape(12.dp)
+val CtaShape = RoundedCornerShape(16.dp)
+val CardShape = RoundedCornerShape(16.dp)
 
 @Immutable
 data class MotionPreferences(
@@ -48,7 +56,7 @@ val LocalHapticPreferences = staticCompositionLocalOf { HapticPreferences() }
 @Composable
 fun MagicPocketTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     hapticsEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {

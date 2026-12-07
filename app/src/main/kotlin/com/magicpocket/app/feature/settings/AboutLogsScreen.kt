@@ -3,6 +3,7 @@ package com.magicpocket.app.feature.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +29,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +45,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magicpocket.app.R
 import com.magicpocket.app.ui.components.EmptyState
 import com.magicpocket.app.ui.components.asString
+import com.magicpocket.app.ui.theme.CardShape
+import com.magicpocket.app.ui.theme.CtaShape
+import com.magicpocket.app.ui.theme.LocalSemanticColors
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -60,6 +65,7 @@ fun AboutLogsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val semanticColors = LocalSemanticColors.current
     val zoneId = viewModel.clock.zoneId()
     val copiedMessage = stringResource(R.string.about_logs_copied)
     val appNameLabel = stringResource(R.string.app_name)
@@ -74,9 +80,15 @@ fun AboutLogsScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = semanticColors.listBackground,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.about_logs_title)) },
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = semanticColors.listBackground,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                    ),
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -98,11 +110,13 @@ fun AboutLogsScreen(
         ) {
             item(key = "app_info_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -129,11 +143,13 @@ fun AboutLogsScreen(
 
             item(key = "privacy_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -156,11 +172,13 @@ fun AboutLogsScreen(
 
             item(key = "support_card") {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = CardShape,
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -219,6 +237,13 @@ fun AboutLogsScreen(
                                     snackbarHostState.showSnackbar(copiedMessage)
                                 }
                             },
+                            shape = CtaShape,
+                            border = BorderStroke(1.dp, semanticColors.hairlineBorder),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(stringResource(R.string.about_logs_copy))
@@ -242,11 +267,13 @@ fun AboutLogsScreen(
                             Instant.ofEpochMilli(entry.timestampMillis).atZone(zoneId),
                         )
                     Card(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CardShape,
                         colors =
                             CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                containerColor = MaterialTheme.colorScheme.surface,
                             ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(

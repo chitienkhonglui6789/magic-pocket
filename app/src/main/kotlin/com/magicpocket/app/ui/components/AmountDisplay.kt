@@ -1,23 +1,23 @@
 package com.magicpocket.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,23 +37,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.magicpocket.app.R
+import com.magicpocket.app.ui.theme.CtaShape
 import com.magicpocket.app.ui.theme.LocalMotionPreferences
 import com.magicpocket.app.ui.theme.LocalSemanticColors
+import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.Money
+import com.magicpocket.domain.model.Transaction
+import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
 import com.magicpocket.domain.parser.MoneyFormatter
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AmountDisplay(
-    expression: String,
-    unit: AmountUnit,
+    rawAmount: String,
     parseResult: AmountParseResult,
+    selectedType: TransactionType?,
+    unit: AmountUnit,
     showFirstRunPlaceholder: Boolean,
-    showUnusualWarning: Boolean,
+    isQuickAddLockedMode: Boolean,
     postSaveSubline: UiText?,
+    lastSavedDisplay: LastSavedDisplay,
     onToggleUnit: () -> Unit,
+    onUndoLastTransaction: (Transaction) -> Unit,
     modifier: Modifier = Modifier,
     saveSuccessNonce: Int = 0,
     lastSavedAnimationText: String? = null,
@@ -77,60 +87,73 @@ fun AmountDisplay(
     }
 
     val validMoney: Money? = (parseResult as? AmountParseResult.Valid)?.amount
-    val realValueText =
+    val speechDescription =
         when {
             validMoney != null -> {
-                stringResource(R.string.amount_equals_format, MoneyFormatter.formatFull(validMoney))
+                val words = MoneyFormatter.formatVietnameseWords(validMoney)
+                when (selectedType) {
+                    TransactionType.EXPENSE -> stringResource(R.string.cd_amount_expense_speech_format, words)
+                    TransactionType.INCOME -> stringResource(R.string.cd_amount_income_speech_format, words)
+                    else -> stringResource(R.string.cd_amount_speech_format, words)
+                }
             }
 
-            expression.isEmpty() -> {
-                stringResource(R.string.amount_zero_display)
-            }
-
-            parseResult is AmountParseResult.NonPositive -> {
+            rawAmount.isEmpty() -> {
                 stringResource(
-                    R.string.amount_equals_format,
-                    MoneyFormatter.formatFull(Money(parseResult.computedVnd)),
+                    R.string.cd_amount_speech_format,
+                    MoneyFormatter.formatVietnameseWords(Money.ZERO),
                 )
             }
 
             else -> {
-                stringResource(R.string.amount_zero_display)
+                rawAmount
             }
         }
 
-    val speechDescription =
-        if (validMoney != null) {
-            stringResource(
-                R.string.cd_amount_speech_format,
-                MoneyFormatter.formatVietnameseWords(validMoney),
-            )
-        } else {
-            realValueText
-        }
-
-    val errorUiText: UiText? =
+    val validationErrorRes: Int? =
         when (parseResult) {
             is AmountParseResult.NonPositive -> {
-                if (expression.isNotEmpty()) UiText.StringResource(R.string.amount_error_non_positive) else null
+                if (rawAmount.isNotEmpty()) R.string.amount_error_non_positive else null
             }
 
             is AmountParseResult.ExceedsCap -> {
-                UiText.StringResource(R.string.amount_error_exceeds_cap)
+                R.string.amount_error_exceeds_cap
             }
 
             is AmountParseResult.InvalidSyntax -> {
-                if (expression.isNotEmpty() && !isIncompleteDecimalTail(expression)) {
-                    UiText.StringResource(R.string.amount_error_invalid_syntax)
-                } else {
-                    null
-                }
+                if (rawAmount.isNotEmpty()) R.string.amount_error_invalid_syntax else null
             }
 
             is AmountParseResult.Empty, is AmountParseResult.Valid -> {
                 null
             }
         }
+
+    val signPrefix =
+        when (selectedType) {
+            TransactionType.EXPENSE -> "−"
+            TransactionType.INCOME -> "+"
+            else -> ""
+        }
+
+    val signedAccentColor =
+        when (selectedType) {
+            TransactionType.EXPENSE -> semanticColors.expense
+            TransactionType.INCOME -> semanticColors.income
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+
+    val unitChipLabel =
+        when (unit) {
+            AmountUnit.K -> stringResource(R.string.unit_thousand_chip)
+            AmountUnit.D -> stringResource(R.string.unit_dong_chip)
+        }
+    val unitChipCd =
+        stringResource(
+            R.string.cd_unit_chip_format,
+            unitChipLabel,
+            stringResource(R.string.cd_switch_unit),
+        )
 
     Box(
         modifier =
@@ -143,140 +166,260 @@ fun AmountDisplay(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
+            // Main Amount + Unit Chip
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                if (expression.isEmpty()) {
-                    val placeholder =
-                        when {
-                            showFirstRunPlaceholder && unit == AmountUnit.K -> {
-                                stringResource(R.string.amount_placeholder_first_run)
-                            }
-
-                            showFirstRunPlaceholder && unit == AmountUnit.D -> {
-                                stringResource(R.string.amount_placeholder_first_run_d)
-                            }
-
-                            else -> {
-                                stringResource(R.string.amount_placeholder_zero)
-                            }
-                        }
-                    Text(
-                        text = placeholder,
-                        style =
-                            if (showFirstRunPlaceholder) {
-                                MaterialTheme.typography.titleLarge
-                            } else {
-                                MaterialTheme.typography.displayLarge
+                Row(
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterVertically)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = speechDescription
                             },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                } else {
-                    Text(
-                        text = expression,
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.StartEllipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    when {
+                        rawAmount.isEmpty() && selectedType == null && showFirstRunPlaceholder -> {
+                            val placeholderRes =
+                                when (unit) {
+                                    AmountUnit.K -> R.string.amount_placeholder_first_run
+                                    AmountUnit.D -> R.string.amount_placeholder_first_run_d
+                                }
+                            Text(
+                                text = stringResource(placeholderRes),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        rawAmount.isEmpty() -> {
+                            val mutedSignColor =
+                                if (selectedType != null) {
+                                    signedAccentColor
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                }
+                            if (signPrefix.isNotEmpty()) {
+                                Text(
+                                    text = signPrefix,
+                                    style = MaterialTheme.typography.displayLarge,
+                                    color = mutedSignColor,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.amount_placeholder_zero),
+                                style = MaterialTheme.typography.displayLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                maxLines = 1,
+                            )
+                        }
+
+                        else -> {
+                            if (signPrefix.isNotEmpty()) {
+                                Text(
+                                    text = signPrefix,
+                                    style = MaterialTheme.typography.displayLarge,
+                                    color = signedAccentColor,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = rawAmount,
+                                style = MaterialTheme.typography.displayLarge,
+                                color = signedAccentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.StartEllipsis,
+                            )
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                val unitLabel =
-                    if (unit == AmountUnit.K) {
-                        stringResource(R.string.unit_thousand_chip)
-                    } else {
-                        stringResource(R.string.unit_dong_chip)
-                    }
-                val switchUnitCd = stringResource(R.string.cd_switch_unit)
-                val unitChipCd = stringResource(R.string.cd_unit_chip_format, unitLabel, switchUnitCd)
+                // Unit Chip (× nghìn / × đồng)
                 Surface(
                     onClick = {
                         haptic.perform(AppHapticType.KEY_TAP)
                         onToggleUnit()
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = PillShape,
+                    color = semanticColors.surfaceSecondary,
+                    border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                     modifier =
                         Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                            .align(Alignment.CenterVertically)
+                            .defaultMinSize(minHeight = 40.dp)
                             .semantics { contentDescription = unitChipCd },
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = unitLabel,
+                            text = unitChipLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Real-value line (= −25.000 ₫ / = +500.000 ₫ / = 25.000 ₫ / = 0 ₫)
+            val realValueText =
+                if (validMoney != null) {
+                    val formatted = MoneyFormatter.formatFull(validMoney)
+                    val signedFormatted =
+                        when (selectedType) {
+                            TransactionType.EXPENSE -> "−$formatted"
+                            TransactionType.INCOME -> "+$formatted"
+                            else -> formatted
+                        }
+                    stringResource(R.string.amount_equals_format, signedFormatted)
+                } else {
+                    stringResource(R.string.amount_zero_display)
+                }
+
+            val realValueColor =
+                if (validMoney != null && selectedType != null) {
+                    signedAccentColor
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
 
             Text(
                 text = realValueText,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                color =
-                    if (validMoney != null) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier =
-                    Modifier.semantics {
-                        contentDescription = speechDescription
-                    },
+                style =
+                    MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                color = realValueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
 
-            AnimatedVisibility(
-                visible = errorUiText != null || showUnusualWarning || postSaveSubline != null,
-                enter = fadeIn(),
-                exit = fadeOut(),
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Single-line subline (Validation Error / Neutral-sign Hint / Post-save Confirmation)
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 24.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                val subText =
-                    when {
-                        errorUiText != null -> errorUiText.asString()
-                        showUnusualWarning -> stringResource(R.string.amount_unusual_warning)
-                        postSaveSubline != null -> postSaveSubline.asString()
-                        else -> ""
+                val lockedSessionTxn =
+                    if (isQuickAddLockedMode && rawAmount.isEmpty() && selectedType == null) {
+                        (lastSavedDisplay as? LastSavedDisplay.TransactionSaved)?.transaction
+                    } else {
+                        null
                     }
-                val subColor =
-                    when {
-                        errorUiText != null -> MaterialTheme.colorScheme.error
-                        showUnusualWarning -> semanticColors.warningNeutral
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                val undoablePostSaveTxn = (lastSavedDisplay as? LastSavedDisplay.TransactionSaved)?.transaction
+
+                when {
+                    validationErrorRes != null -> {
+                        Text(
+                            text = stringResource(validationErrorRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                Text(
-                    text = subText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = subColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+
+                    postSaveSubline != null -> {
+                        PostSaveFeedbackSubline(
+                            savedText = postSaveSubline.asString(),
+                            undoTransaction = undoablePostSaveTxn,
+                            onUndo = { tx ->
+                                haptic.perform(AppHapticType.UNDO)
+                                onUndoLastTransaction(tx)
+                            },
+                        )
+                    }
+
+                    lockedSessionTxn != null -> {
+                        val absMoney = Money(abs(lockedSessionTxn.amount.amountVnd))
+                        val lockedPrefix =
+                            when (lockedSessionTxn.type) {
+                                TransactionType.EXPENSE -> "−"
+                                TransactionType.INCOME -> "+"
+                                TransactionType.ADJUSTMENT -> if (lockedSessionTxn.amount.isPositive) "+" else "−"
+                            }
+                        PostSaveFeedbackSubline(
+                            savedText =
+                                stringResource(
+                                    R.string.entry_subline_saved_format,
+                                    lockedPrefix + MoneyFormatter.formatFull(absMoney),
+                                ),
+                            undoTransaction = lockedSessionTxn,
+                            onUndo = { tx ->
+                                haptic.perform(AppHapticType.UNDO)
+                                onUndoLastTransaction(tx)
+                            },
+                        )
+                    }
+
+                    parseResult is AmountParseResult.Valid && selectedType == null -> {
+                        Text(
+                            text = stringResource(R.string.entry_hint_select_sign),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = semanticColors.accentBlue,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    rawAmount.isEmpty() && selectedType != null -> {
+                        Text(
+                            text = stringResource(R.string.entry_hint_enter_amount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
 
         if (slideProgress.value < 1f && !lastSavedAnimationText.isNullOrEmpty()) {
             val progress = slideProgress.value
+            val animIsIncome = lastSavedAnimationText.startsWith("+")
+            val animIsExpense = lastSavedAnimationText.startsWith("−") || lastSavedAnimationText.startsWith("-")
+            val animContainer =
+                when {
+                    animIsIncome -> semanticColors.incomeTint
+                    animIsExpense -> semanticColors.expenseTint
+                    else -> semanticColors.accentBlueTint
+                }
+            val animBorder =
+                when {
+                    animIsIncome -> semanticColors.incomeBorder
+                    animIsExpense -> semanticColors.expenseBorder
+                    else -> semanticColors.accentBlueBorder
+                }
+            val animContent =
+                when {
+                    animIsIncome -> semanticColors.income
+                    animIsExpense -> semanticColors.expense
+                    else -> semanticColors.accentBlue
+                }
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CtaShape,
+                color = animContainer,
+                border = BorderStroke(1.dp, animBorder),
                 modifier =
                     Modifier
                         .offset {
@@ -290,7 +433,7 @@ fun AmountDisplay(
                     text = lastSavedAnimationText,
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = animContent,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -298,9 +441,42 @@ fun AmountDisplay(
     }
 }
 
-private fun isIncompleteDecimalTail(expression: String): Boolean {
-    if (!expression.endsWith('.')) return false
-    val withoutTrailingDot = expression.dropLast(1)
-    if (withoutTrailingDot.isEmpty()) return false
-    return withoutTrailingDot.last().isDigit()
+@Composable
+private fun PostSaveFeedbackSubline(
+    savedText: String,
+    undoTransaction: Transaction?,
+    onUndo: (Transaction) -> Unit,
+) {
+    val semanticColors = LocalSemanticColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = savedText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (undoTransaction != null) {
+            Text(
+                text = " · ",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.entry_subline_undo),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = semanticColors.accentBlue,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .clickable(role = Role.Button) { onUndo(undoTransaction) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+    }
 }

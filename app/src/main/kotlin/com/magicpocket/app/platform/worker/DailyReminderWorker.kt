@@ -26,12 +26,11 @@ class DailyReminderWorker(
         if (previousNotifiedDay != null && previousNotifiedDay < todayEpochDay) {
             val (prevStart, prevEnd) = TimeBounds.dayRangeMillis(previousNotifiedDay, zoneId)
             val prevHasTxns = container.transactionRepository.getPeriodTransactions(prevStart, prevEnd).isNotEmpty()
-            val prevHasMark = container.dayMarkRepository.get(previousNotifiedDay) != null
             val transition =
                 ReminderPolicy.onEndOfDayUnanswered(
                     state = prefs.reminderState,
                     notifiedEpochDay = previousNotifiedDay,
-                    hasRecordedOnDay = prevHasTxns || prevHasMark,
+                    hasRecordedOnDay = prevHasTxns,
                 )
             container.preferencesRepository.update { current ->
                 current.copy(
@@ -45,8 +44,7 @@ class DailyReminderWorker(
 
         val (todayStart, todayEnd) = TimeBounds.dayRangeMillis(todayEpochDay, zoneId)
         val todayTxns = container.transactionRepository.getPeriodTransactions(todayStart, todayEnd)
-        val todayMark = container.dayMarkRepository.get(todayEpochDay)
-        val hasRecordedToday = todayTxns.isNotEmpty() || todayMark != null
+        val hasRecordedToday = todayTxns.isNotEmpty()
 
         val shouldSend =
             ReminderPolicy.shouldSendReminder(

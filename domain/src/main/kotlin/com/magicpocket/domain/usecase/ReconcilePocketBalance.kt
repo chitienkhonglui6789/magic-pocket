@@ -3,6 +3,7 @@ package com.magicpocket.domain.usecase
 import com.magicpocket.domain.model.AppError
 import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.Money
+import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.model.ValidationError
 import com.magicpocket.domain.repository.PocketRepository
@@ -16,7 +17,7 @@ class ReconcilePocketBalance(
         actualBalance: Money,
         note: String? = null,
         occurredAtMillis: Long? = null,
-    ): AppResult<AddTransactionResult> {
+    ): AppResult<Transaction> {
         val pocket =
             pocketRepository.getById(pocketId)
                 ?: return AppResult.Failure(AppError.NotFound("Pocket"))
@@ -37,9 +38,7 @@ class ReconcilePocketBalance(
             AddTransactionRequest(
                 type = TransactionType.ADJUSTMENT,
                 amount = delta,
-                categoryId = null,
                 pocketId = pocketId,
-                toPocketId = null,
                 note = note,
                 occurredAtMillis = occurredAtMillis,
             ),

@@ -1,16 +1,26 @@
 package com.magicpocket.app.navigation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -33,27 +44,23 @@ import com.magicpocket.app.R
 import com.magicpocket.app.di.AppContainer
 import com.magicpocket.app.di.DogfoodTelemetryBridge
 import com.magicpocket.app.di.EntryViewModelFactory
-import com.magicpocket.app.di.HistoryViewModelFactory
+import com.magicpocket.app.di.PocketDetailViewModelFactory
 import com.magicpocket.app.di.PocketsViewModelFactory
 import com.magicpocket.app.di.SettingsViewModelFactory
-import com.magicpocket.app.di.StatsViewModelFactory
 import com.magicpocket.app.feature.entry.EntryRouteArgs
 import com.magicpocket.app.feature.entry.EntryScreen
 import com.magicpocket.app.feature.entry.EntryViewModel
-import com.magicpocket.app.feature.history.HistoryRouteArgs
-import com.magicpocket.app.feature.history.HistoryScreen
-import com.magicpocket.app.feature.history.HistoryViewModel
+import com.magicpocket.app.feature.pockets.PocketDetailScreen
+import com.magicpocket.app.feature.pockets.PocketDetailViewModel
 import com.magicpocket.app.feature.pockets.PocketsScreen
 import com.magicpocket.app.feature.pockets.PocketsViewModel
 import com.magicpocket.app.feature.settings.AboutLogsScreen
 import com.magicpocket.app.feature.settings.AppLockSetupScreen
 import com.magicpocket.app.feature.settings.BackupScreen
 import com.magicpocket.app.feature.settings.BatteryGuideScreen
-import com.magicpocket.app.feature.settings.CategoriesScreen
 import com.magicpocket.app.feature.settings.SettingsScreen
 import com.magicpocket.app.feature.settings.SettingsViewModel
-import com.magicpocket.app.feature.stats.StatsScreen
-import com.magicpocket.app.feature.stats.StatsViewModel
+import com.magicpocket.app.ui.theme.LocalSemanticColors
 
 @Composable
 fun MagicPocketNavHost(
@@ -115,7 +122,17 @@ fun MagicPocketNavHost(
                     }
                 }
 
-                is StatsRoute, is QuickCategorizeRoute, is HistoryRoute -> {
+                PocketsRoute -> {
+                    navController.navigate(PocketsRoute) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+
+                is PocketDetailRoute -> {
                     navController.navigate(target) {
                         launchSingleTop = true
                     }
@@ -124,6 +141,10 @@ fun MagicPocketNavHost(
         }
         onDeeplinkConsumed()
     }
+
+    val semanticColors = LocalSemanticColors.current
+    val isOnEntry =
+        currentDestination == null || currentDestination.hasRoute<EntryRoute>()
 
     val isEditingEntry =
         currentDestination?.hasRoute<EntryRoute>() == true &&
@@ -134,20 +155,24 @@ fun MagicPocketNavHost(
             !isEditingEntry &&
             (
                 currentDestination?.hasRoute<EntryRoute>() == true ||
-                    currentDestination?.hasRoute<HistoryRoute>() == true ||
-                    currentDestination?.hasRoute<StatsRoute>() == true
+                    currentDestination?.hasRoute<PocketsRoute>() == true
             )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor =
+            if (isOnEntry) {
+                semanticColors.entryBackground
+            } else {
+                semanticColors.listBackground
+            },
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
                 MagicPocketBottomBar(
                     isEntrySelected = currentDestination.hasRoute<EntryRoute>(),
-                    isHistorySelected = currentDestination.hasRoute<HistoryRoute>(),
-                    isStatsSelected = currentDestination.hasRoute<StatsRoute>(),
+                    isPocketsSelected = currentDestination.hasRoute<PocketsRoute>(),
                     onSelectEntry = {
                         navController.navigate(EntryRoute()) {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -157,17 +182,8 @@ fun MagicPocketNavHost(
                             restoreState = true
                         }
                     },
-                    onSelectHistory = {
-                        navController.navigate(HistoryRoute()) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onSelectStats = {
-                        navController.navigate(StatsRoute()) {
+                    onSelectPockets = {
+                        navController.navigate(PocketsRoute) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
@@ -196,9 +212,7 @@ fun MagicPocketNavHost(
                                     EntryRouteArgs(
                                         type = route.type,
                                         amountVnd = route.amountVnd,
-                                        categoryId = route.categoryId,
                                         pocketId = route.pocketId,
-                                        toPocketId = route.toPocketId,
                                         dateEpochDay = route.dateEpochDay,
                                         note = route.note,
                                         editTransactionId = route.editTransactionId,
@@ -220,16 +234,12 @@ fun MagicPocketNavHost(
                     },
                     onOpenPockets = {
                         if (!isQuickAddLockedMode) {
-                            navController.navigate(PocketsRoute)
-                        }
-                    },
-                    onNavigateToHistory = {
-                        if (!isQuickAddLockedMode) {
-                            navController.navigate(HistoryRoute()) {
+                            navController.navigate(PocketsRoute) {
                                 popUpTo(navController.graph.findStartDestination().id) {
                                     saveState = true
                                 }
                                 launchSingleTop = true
+                                restoreState = true
                             }
                         }
                     },
@@ -242,60 +252,6 @@ fun MagicPocketNavHost(
                 )
             }
 
-            composable<HistoryRoute> { entry ->
-                val route = entry.toRoute<HistoryRoute>()
-                val vm: HistoryViewModel =
-                    viewModel(
-                        key = "history_${route.hashCode()}",
-                        factory =
-                            HistoryViewModelFactory(
-                                container = container,
-                                args =
-                                    HistoryRouteArgs(
-                                        categoryId = route.categoryId,
-                                        uncategorizedOnly = route.uncategorizedOnly,
-                                        startMillis = route.startMillis,
-                                        endMillis = route.endMillis,
-                                        sortByAmountDesc = route.sortByAmountDesc,
-                                    ),
-                                openQuickCategorizeImmediately = false,
-                            ),
-                    )
-                HistoryScreen(
-                    viewModel = vm,
-                    snackbarHostState = snackbarHostState,
-                    onEditTransaction = { txId ->
-                        navController.navigate(EntryRoute(editTransactionId = txId))
-                    },
-                    onRepeatTransaction = { txId ->
-                        navController.navigate(EntryRoute(repeatTransactionId = txId))
-                    },
-                )
-            }
-
-            composable<QuickCategorizeRoute> {
-                val vm: HistoryViewModel =
-                    viewModel(
-                        key = "quick_categorize",
-                        factory =
-                            HistoryViewModelFactory(
-                                container = container,
-                                args = HistoryRouteArgs(uncategorizedOnly = true),
-                                openQuickCategorizeImmediately = true,
-                            ),
-                    )
-                HistoryScreen(
-                    viewModel = vm,
-                    snackbarHostState = snackbarHostState,
-                    onEditTransaction = { txId ->
-                        navController.navigate(EntryRoute(editTransactionId = txId))
-                    },
-                    onRepeatTransaction = { txId ->
-                        navController.navigate(EntryRoute(repeatTransactionId = txId))
-                    },
-                )
-            }
-
             composable<PocketsRoute> {
                 val vm: PocketsViewModel =
                     viewModel(
@@ -304,55 +260,32 @@ fun MagicPocketNavHost(
                 PocketsScreen(
                     viewModel = vm,
                     snackbarHostState = snackbarHostState,
-                    onNavigateBack = { navController.popBackStack() },
+                    onOpenPocketDetail = { pocketId ->
+                        navController.navigate(PocketDetailRoute(pocketId = pocketId))
+                    },
                 )
             }
 
-            composable<StatsRoute> { entry ->
-                val route = entry.toRoute<StatsRoute>()
-                val vm: StatsViewModel =
+            composable<PocketDetailRoute> { entry ->
+                val route = entry.toRoute<PocketDetailRoute>()
+                val vm: PocketDetailViewModel =
                     viewModel(
-                        key = "stats_${route.openRecap}",
+                        key = "pocket_detail_${route.pocketId}",
                         factory =
-                            StatsViewModelFactory(
+                            PocketDetailViewModelFactory(
                                 container = container,
-                                openRecapImmediately = route.openRecap,
+                                pocketId = route.pocketId,
                             ),
                     )
-                StatsScreen(
+                PocketDetailScreen(
                     viewModel = vm,
                     snackbarHostState = snackbarHostState,
-                    openRecapInitially = route.openRecap,
-                    onOpenCategoryHistory = { categoryId, uncategorizedOnly, startMillis, endMillis ->
-                        navController.navigate(
-                            HistoryRoute(
-                                categoryId = categoryId,
-                                uncategorizedOnly = uncategorizedOnly,
-                                startMillis = startMillis,
-                                endMillis = endMillis,
-                            ),
-                        )
+                    onNavigateBack = { navController.popBackStack() },
+                    onEditTransaction = { txId ->
+                        navController.navigate(EntryRoute(editTransactionId = txId))
                     },
-                    onOpenMonthHistory = { startMillis, endMillis ->
-                        navController.navigate(
-                            HistoryRoute(
-                                startMillis = startMillis,
-                                endMillis = endMillis,
-                                sortByAmountDesc = true,
-                            ),
-                        )
-                    },
-                    onAddForDate = { epochDay ->
-                        navController.navigate(EntryRoute(dateEpochDay = epochDay))
-                    },
-                    onNavigateToQuickCategorize = {
-                        navController.navigate(QuickCategorizeRoute)
-                    },
-                    onNavigateToPockets = {
-                        navController.navigate(PocketsRoute)
-                    },
-                    onNavigateToBackup = {
-                        navController.navigate(BackupRoute)
+                    onRepeatTransaction = { txId ->
+                        navController.navigate(EntryRoute(repeatTransactionId = txId))
                     },
                 )
             }
@@ -366,25 +299,11 @@ fun MagicPocketNavHost(
                     viewModel = vm,
                     snackbarHostState = snackbarHostState,
                     onNavigateBack = { navController.popBackStack() },
-                    onOpenPockets = { navController.navigate(PocketsRoute) },
-                    onOpenCategories = { navController.navigate(CategoriesRoute) },
                     onOpenBackup = { navController.navigate(BackupRoute) },
                     onOpenAppLock = { navController.navigate(AppLockSetupRoute) },
                     onOpenBatteryGuide = { navController.navigate(BatteryGuideRoute) },
                     onOpenAboutLogs = { navController.navigate(AboutLogsRoute) },
                     onOpenDogfoodStats = { navController.navigate(DogfoodStatsRoute) },
-                )
-            }
-
-            composable<CategoriesRoute> {
-                val vm: SettingsViewModel =
-                    viewModel(
-                        factory = SettingsViewModelFactory(container = container),
-                    )
-                CategoriesScreen(
-                    viewModel = vm,
-                    snackbarHostState = snackbarHostState,
-                    onNavigateBack = { navController.popBackStack() },
                 )
             }
 
@@ -443,48 +362,78 @@ fun MagicPocketNavHost(
 @Composable
 private fun MagicPocketBottomBar(
     isEntrySelected: Boolean,
-    isHistorySelected: Boolean,
-    isStatsSelected: Boolean,
+    isPocketsSelected: Boolean,
     onSelectEntry: () -> Unit,
-    onSelectHistory: () -> Unit,
-    onSelectStats: () -> Unit,
+    onSelectPockets: () -> Unit,
 ) {
-    NavigationBar {
-        NavigationBarItem(
-            selected = isEntrySelected,
-            onClick = onSelectEntry,
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_nav_entry),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
-            },
-            label = { Text(stringResource(R.string.nav_entry)) },
+    val semanticColors = LocalSemanticColors.current
+    val itemColors =
+        NavigationBarItemDefaults.colors(
+            selectedIconColor = semanticColors.accentBlue,
+            selectedTextColor = semanticColors.accentBlue,
+            indicatorColor = semanticColors.accentBlueTint,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        NavigationBarItem(
-            selected = isHistorySelected,
-            onClick = onSelectHistory,
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_nav_history),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier =
+                Modifier.windowInsetsPadding(
+                    WindowInsets.navigationBars.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                    ),
+                ),
+        ) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = semanticColors.hairlineBorder,
+            )
+            NavigationBar(
+                modifier = Modifier.height(64.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            ) {
+                NavigationBarItem(
+                    selected = isEntrySelected,
+                    onClick = onSelectEntry,
+                    colors = itemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_nav_entry),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.nav_entry),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
-            },
-            label = { Text(stringResource(R.string.nav_history)) },
-        )
-        NavigationBarItem(
-            selected = isStatsSelected,
-            onClick = onSelectStats,
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_nav_overview),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                NavigationBarItem(
+                    selected = isPocketsSelected,
+                    onClick = onSelectPockets,
+                    colors = itemColors,
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pocket_cash),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.nav_pockets),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
-            },
-            label = { Text(stringResource(R.string.nav_overview)) },
-        )
+            }
+        }
     }
 }

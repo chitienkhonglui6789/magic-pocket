@@ -26,13 +26,11 @@ import com.magicpocket.app.di.DogfoodIntents
 import com.magicpocket.app.di.EntryLaunchSource
 import com.magicpocket.app.navigation.EntryRoute
 import com.magicpocket.app.navigation.MagicPocketNavHost
-import com.magicpocket.app.navigation.QuickCategorizeRoute
-import com.magicpocket.app.navigation.StatsRoute
+import com.magicpocket.app.navigation.PocketsRoute
 import com.magicpocket.app.platform.lock.AppLockGateScreen
 import com.magicpocket.app.platform.lock.BiometricHelper
 import com.magicpocket.app.ui.theme.MagicPocketTheme
 import com.magicpocket.domain.model.AppPreferences
-import com.magicpocket.domain.model.CategoryKind
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.DeeplinkDestination
 import com.magicpocket.domain.parser.DeeplinkSpecParser
@@ -73,8 +71,7 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        // Defer non-critical startup work (shortcuts, WorkManager) after first frame;
-        // refreshCategorySortOrder runs onStop so the category grid never shifts mid-session.
+        // Defer non-critical startup work (shortcuts, WorkManager) after first frame
         lifecycleScope.launch(container.ioDispatcher) {
             initialPrefsReadySignal.await()
             delay(POST_STARTUP_WORK_DELAY_MS)
@@ -209,7 +206,7 @@ class MainActivity : FragmentActivity() {
                             onOpenQuickAddLockedMode = {
                                 lastQuickAddIntentUptimeMs = SystemClock.uptimeMillis()
                                 isQuickAddDeeplink = true
-                                pendingDeeplinkRoute = EntryRoute(type = "expense")
+                                pendingDeeplinkRoute = EntryRoute()
                             },
                         )
                     } else {
@@ -223,15 +220,6 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
-            }
-        }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        lifecycleScope.launch(container.ioDispatcher) {
-            runCatching {
-                container.refreshCategorySortOrder()
             }
         }
     }
@@ -284,21 +272,13 @@ class MainActivity : FragmentActivity() {
             val destination =
                 withContext(container.ioDispatcher) {
                     val pockets = container.pocketRepository.observeActiveWithBalances().first()
-                    val categories = container.categoryRepository.observeAll().first()
                     val today = TimeBounds.todayDate(container.clock)
-
                     val validPocketIds = pockets.map { it.pocket.id }.toSet()
-                    val validExpenseIds =
-                        categories.filter { !it.isHidden && it.kind == CategoryKind.EXPENSE }.map { it.id }.toSet()
-                    val validIncomeIds =
-                        categories.filter { !it.isHidden && it.kind == CategoryKind.INCOME }.map { it.id }.toSet()
 
                     DeeplinkSpecParser.parse(
                         rawUri = rawUri,
                         today = today,
                         validPocketIds = validPocketIds,
-                        validExpenseCategoryIds = validExpenseIds,
-                        validIncomeCategoryIds = validIncomeIds,
                     )
                 }
 
@@ -311,59 +291,38 @@ class MainActivity : FragmentActivity() {
                     val typeParam =
                         when (prefill.type) {
                             TransactionType.INCOME -> "income"
-                            TransactionType.TRANSFER -> "transfer"
-                            else -> "expense"
+                            TransactionType.EXPENSE -> "expense"
+                            else -> null
                         }
                     pendingDeeplinkRoute =
                         EntryRoute(
                             type = typeParam,
                             amountVnd = prefill.amount?.amountVnd,
-                            categoryId = prefill.categoryId,
                             pocketId = prefill.pocketId,
-                            toPocketId = prefill.toPocketId,
                             dateEpochDay = prefill.date.toEpochDay(),
                             note = prefill.note,
                         )
                 }
 
-                DeeplinkDestination.Overview -> {
+                DeeplinkDestination.Pockets -> {
                     isQuickAddDeeplink = false
-                    pendingDeeplinkRoute = StatsRoute(openRecap = false)
+                    pendingDeeplinkRoute = PocketsRoute
                 }
 
-                DeeplinkDestination.Recap -> {
-                    isQuickAddDeeplink = false
-                    pendingDeeplinkRoute = StatsRoute(openRecap = true)
+                null -> {
+                    Unit
                 }
-
-                DeeplinkDestination.Categorize -> {
-                    isQuickAddDeeplink = false
-                    pendingDeeplinkRoute = QuickCategorizeRoute
-                }
-
-                null -> {}
             }
         }
     }
 
     private suspend fun resolveAndClearPendingStopNotices(prefs: AppPreferences): String? {
-        if (!prefs.reminderStoppedNoticePending && !prefs.recapStoppedNoticePending) return null
-        val messages =
-            buildList {
-                if (prefs.reminderStoppedNoticePending) {
-                    add(getString(R.string.notice_reminder_auto_stopped))
-                }
-                if (prefs.recapStoppedNoticePending) {
-                    add(getString(R.string.notice_recap_auto_stopped))
-                }
-            }
+        if (!prefs.reminderStoppedNoticePending) return null
+        val message = getString(R.string.notice_reminder_auto_stopped)
         container.preferencesRepository.update { current ->
-            current.copy(
-                reminderStoppedNoticePending = false,
-                recapStoppedNoticePending = false,
-            )
+            current.copy(reminderStoppedNoticePending = false)
         }
-        return messages.joinToString("\n")
+        return message
     }
 
     private fun applySecureWindowFlag(lockEnabled: Boolean) {
@@ -386,6 +345,6 @@ class MainActivity : FragmentActivity() {
         private const val SPLASH_MAX_HOLD_MS = 300L
         private const val POST_STARTUP_WORK_DELAY_MS = 500L
         private const val QUICK_ADD_LOCK_GRACE_MS = 1_500L
-        private val SUPPORTED_DEEPLINK_HOSTS = setOf("add", "overview", "recap", "categorize")
+        private val SUPPORTED_DEEPLINK_HOSTS = setOf("add", "pockets")
     }
 }

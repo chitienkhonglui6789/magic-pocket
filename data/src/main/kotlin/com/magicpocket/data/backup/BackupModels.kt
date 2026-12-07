@@ -5,28 +5,26 @@ import com.magicpocket.domain.model.AmountUnit
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class BackupPayloadV1(
+data class BackupPayloadV2(
     val format: String = BACKUP_FORMAT,
     val version: Int = BACKUP_VERSION,
     val schemaVersion: Int = MagicPocketDatabase.VERSION,
     val createdAt: Long,
     val appVersion: String,
     val checksum: String,
-    val data: BackupDataV1,
+    val data: BackupDataV2,
 ) {
     companion object {
         const val BACKUP_FORMAT = "magicpocket-backup"
-        const val BACKUP_VERSION = 1
+        const val BACKUP_VERSION = 2
     }
 }
 
 @Serializable
-data class BackupDataV1(
+data class BackupDataV2(
     val pockets: List<BackupPocketDto> = emptyList(),
-    val categories: List<BackupCategoryDto> = emptyList(),
-    val transactions: List<BackupTransactionDto> = emptyList(),
-    val dayMarks: List<BackupDayMarkDto> = emptyList(),
-    val settings: BackupSettingsDto = BackupSettingsDto(),
+    val transactions: List<BackupTransactionDtoV2> = emptyList(),
+    val settings: BackupSettingsDtoV2 = BackupSettingsDtoV2(),
 )
 
 @Serializable
@@ -38,6 +36,52 @@ data class BackupPocketDto(
     val sortOrder: Int,
     val isArchived: Boolean = false,
     val createdAt: Long,
+)
+
+@Serializable
+data class BackupTransactionDtoV2(
+    val id: Long,
+    val type: String,
+    val amount: Long,
+    val pocketId: Long,
+    val note: String? = null,
+    val occurredAt: Long,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Serializable
+data class BackupSettingsDtoV2(
+    val unit: String = AmountUnit.K.name,
+    val reminderEnabled: Boolean = false,
+    val reminderMinuteOfDay: Int = 21 * 60,
+    val soundOnSave: Boolean = false,
+    val hapticsEnabled: Boolean = true,
+    val hideAmountsInNotificationsWhenLocked: Boolean = true,
+)
+
+@Serializable
+data class BackupPayloadV1(
+    val format: String = BackupPayloadV2.BACKUP_FORMAT,
+    val version: Int = BACKUP_VERSION,
+    val schemaVersion: Int = 1,
+    val createdAt: Long,
+    val appVersion: String,
+    val checksum: String,
+    val data: BackupDataV1,
+) {
+    companion object {
+        const val BACKUP_VERSION = 1
+    }
+}
+
+@Serializable
+data class BackupDataV1(
+    val pockets: List<BackupPocketDto> = emptyList(),
+    val categories: List<BackupCategoryDto> = emptyList(),
+    val transactions: List<BackupTransactionDto> = emptyList(),
+    val dayMarks: List<BackupDayMarkDto> = emptyList(),
+    val settings: BackupSettingsDto = BackupSettingsDto(),
 )
 
 @Serializable
@@ -93,13 +137,13 @@ data class RestoreSummary(
     val appVersion: String,
     val transactionCount: Int,
     val pocketCount: Int,
-    val categoryCount: Int,
-    val dayMarkCount: Int,
 )
 
 data class PreparedRestore(
     val summary: RestoreSummary,
-    val payload: BackupPayloadV1,
+    val pockets: List<BackupPocketDto>,
+    val transactions: List<BackupTransactionDtoV2>,
+    val settings: BackupSettingsDtoV2,
 )
 
 @Serializable

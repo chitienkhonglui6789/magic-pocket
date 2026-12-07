@@ -2,7 +2,6 @@ package com.magicpocket.app.di
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import com.magicpocket.domain.repository.DayMarkRepository
 import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.time.AppClock
@@ -12,7 +11,6 @@ object DogfoodTelemetryBridge {
     fun createHook(
         context: Context,
         transactionRepository: TransactionRepository,
-        dayMarkRepository: DayMarkRepository,
         preferencesRepository: PreferencesRepository,
         clock: AppClock,
         ioDispatcher: CoroutineDispatcher,

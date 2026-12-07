@@ -52,9 +52,7 @@ sealed interface AppError {
 
 enum class ValidationError {
     INVALID_AMOUNT,
-    SAME_POCKET_TRANSFER,
     ARCHIVED_POCKET,
-    HIDDEN_OR_INVALID_CATEGORY,
     INVALID_NOTE,
     INVALID_NAME,
     ZERO_ADJUSTMENT,
@@ -62,7 +60,6 @@ enum class ValidationError {
 
 enum class ConflictError {
     POCKET_HAS_TRANSACTIONS,
-    CATEGORY_HAS_TRANSACTIONS,
     CANNOT_ARCHIVE_LAST_POCKET,
 }
 

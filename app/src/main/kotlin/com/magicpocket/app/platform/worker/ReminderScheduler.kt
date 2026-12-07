@@ -11,10 +11,9 @@ import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.time.AppClock
 import com.magicpocket.domain.time.TimeBounds
 import kotlinx.coroutines.CancellationException
-import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalTime
 import java.time.ZonedDateTime
-import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 
 class ReminderScheduler(
@@ -28,10 +27,7 @@ class ReminderScheduler(
             val prefs = preferencesRepository.getSnapshot()
             val zoneId = clock.zoneId()
             val nowMillis = clock.nowMillis()
-            val nowZoned =
-                java.time.Instant
-                    .ofEpochMilli(nowMillis)
-                    .atZone(zoneId)
+            val nowZoned = Instant.ofEpochMilli(nowMillis).atZone(zoneId)
 
             if (prefs.reminderEnabled && prefs.reminderState.status != ReminderStatus.STOPPED) {
                 val reminderDelayMs =
@@ -64,27 +60,6 @@ class ReminderScheduler(
             } else {
                 workManager.cancelUniqueWork(WORK_DAILY_REMINDER)
                 workManager.cancelUniqueWork(WORK_END_OF_DAY_CHECK)
-            }
-
-            if (prefs.recapEnabled && !prefs.recapAutoStopped) {
-                val recapDelayMs =
-                    computeNextWeeklyDelayMillis(
-                        now = nowZoned,
-                        dayOfWeek = DayOfWeek.SUNDAY,
-                        minuteOfDay = prefs.recapMinuteOfDay,
-                        alreadyNotifiedToday = prefs.lastRecapNotifiedEpochDay == TimeBounds.todayEpochDay(clock),
-                    )
-                val recapRequest =
-                    OneTimeWorkRequestBuilder<WeeklyRecapWorker>()
-                        .setInitialDelay(recapDelayMs, TimeUnit.MILLISECONDS)
-                        .build()
-                workManager.enqueueUniqueWork(
-                    WORK_WEEKLY_RECAP,
-                    ExistingWorkPolicy.REPLACE,
-                    recapRequest,
-                )
-            } else {
-                workManager.cancelUniqueWork(WORK_WEEKLY_RECAP)
             }
 
             if (prefs.widgetPlaced) {
@@ -127,22 +102,6 @@ class ReminderScheduler(
         return (target.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()).coerceAtLeast(MIN_DELAY_MS)
     }
 
-    private fun computeNextWeeklyDelayMillis(
-        now: ZonedDateTime,
-        dayOfWeek: DayOfWeek,
-        minuteOfDay: Int,
-        alreadyNotifiedToday: Boolean,
-    ): Long {
-        val safeMinute = minuteOfDay.coerceIn(0, 23 * 60 + 59)
-        val targetTime = LocalTime.of(safeMinute / 60, safeMinute % 60)
-        val targetDate = now.toLocalDate().with(TemporalAdjusters.nextOrSame(dayOfWeek))
-        var target = targetDate.atTime(targetTime).atZone(now.zone)
-        if (alreadyNotifiedToday || !target.isAfter(now)) {
-            target = targetDate.plusWeeks(1).atTime(targetTime).atZone(now.zone)
-        }
-        return (target.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()).coerceAtLeast(MIN_DELAY_MS)
-    }
-
     private fun computeNextMidnightOffsetDelayMillis(
         now: ZonedDateTime,
         minuteOffset: Int,
@@ -159,7 +118,6 @@ class ReminderScheduler(
     companion object {
         private const val WORK_DAILY_REMINDER = "magicpocket_daily_reminder"
         private const val WORK_END_OF_DAY_CHECK = "magicpocket_eod_reminder_check"
-        private const val WORK_WEEKLY_RECAP = "magicpocket_weekly_recap"
         private const val WORK_MIDNIGHT_WIDGET = "magicpocket_midnight_widget"
         private const val MIN_DELAY_MS = 1_000L
     }

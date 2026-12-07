@@ -10,116 +10,115 @@ import java.time.LocalDate
 
 class DeeplinkSpecParserTest {
     private val today = LocalDate.of(2026, 3, 16)
-    private val validPockets = setOf(1L, 2L)
-    private val validExpenseCats = setOf(1L, 2L, 3L)
-    private val validIncomeCats = setOf(11L, 12L)
+    private val activePocketIds = setOf(1L, 2L)
 
     @Test
-    fun `parses non-add routes and rejects invalid schemes or hosts`() {
+    fun `parses pockets host and rejects legacy or invalid schemes and hosts`() {
         assertEquals(
-            DeeplinkDestination.Overview,
-            DeeplinkSpecParser.parse("magicpocket://overview", today, validPockets, validExpenseCats, validIncomeCats),
+            DeeplinkDestination.Pockets,
+            DeeplinkSpecParser.parse("magicpocket://pockets", today, activePocketIds),
         )
         assertEquals(
-            DeeplinkDestination.Recap,
-            DeeplinkSpecParser.parse("magicpocket://recap", today, validPockets, validExpenseCats, validIncomeCats),
-        )
-        assertEquals(
-            DeeplinkDestination.Categorize,
-            DeeplinkSpecParser.parse(
-                "magicpocket://categorize",
-                today,
-                validPockets,
-                validExpenseCats,
-                validIncomeCats,
-            ),
+            DeeplinkDestination.Pockets,
+            DeeplinkSpecParser.parse("MAGICPOCKET://POCKETS", today, activePocketIds),
         )
 
-        assertNull(
-            DeeplinkSpecParser.parse("https://overview", today, validPockets, validExpenseCats, validIncomeCats),
-        )
-        assertNull(
-            DeeplinkSpecParser.parse("magicpocket://unknown", today, validPockets, validExpenseCats, validIncomeCats),
-        )
-        assertNull(
-            DeeplinkSpecParser.parse("not a valid uri :::", today, validPockets, validExpenseCats, validIncomeCats),
-        )
+        assertNull(DeeplinkSpecParser.parse("magicpocket://overview", today, activePocketIds))
+        assertNull(DeeplinkSpecParser.parse("magicpocket://recap", today, activePocketIds))
+        assertNull(DeeplinkSpecParser.parse("magicpocket://categorize", today, activePocketIds))
+        assertNull(DeeplinkSpecParser.parse("https://pockets", today, activePocketIds))
+        assertNull(DeeplinkSpecParser.parse("magicpocket://unknown", today, activePocketIds))
+        assertNull(DeeplinkSpecParser.parse("not a valid uri :::", today, activePocketIds))
     }
 
     @Test
-    fun `parses valid add deeplink for expense income and transfer`() {
-        val dest =
+    fun `omitted or blank type yields neutral null type for prefill without auto-save`() {
+        val noQuery =
+            DeeplinkSpecParser.parse("magicpocket://add", today, activePocketIds) as DeeplinkDestination.Add
+        assertNull(noQuery.prefill.type)
+        assertNull(noQuery.prefill.amount)
+        assertNull(noQuery.prefill.pocketId)
+        assertEquals(today, noQuery.prefill.date)
+        assertNull(noQuery.prefill.note)
+
+        val blankType =
             DeeplinkSpecParser.parse(
-                "magicpocket://add?type=transfer&amount=500000&pocket=1&to=2&date=2026-03-17&note=chuyen%20tien&foo=bar",
+                "magicpocket://add?type=%20&amount=25000&pocket=1",
                 today,
-                validPockets,
-                validExpenseCats,
-                validIncomeCats,
+                activePocketIds,
+            ) as DeeplinkDestination.Add
+        assertNull(blankType.prefill.type)
+        assertEquals(Money(25_000L), blankType.prefill.amount)
+        assertEquals(1L, blankType.prefill.pocketId)
+    }
+
+    @Test
+    fun `parses valid expense and income add deeplinks`() {
+        val expense =
+            DeeplinkSpecParser.parse(
+                "magicpocket://add?type=expense&amount=500000&pocket=1&date=2026-03-17&note=an%20trua",
+                today,
+                activePocketIds,
             )
+        assertTrue(expense is DeeplinkDestination.Add)
+        val expensePrefill = (expense as DeeplinkDestination.Add).prefill
+        assertEquals(TransactionType.EXPENSE, expensePrefill.type)
+        assertEquals(Money(500_000L), expensePrefill.amount)
+        assertEquals(1L, expensePrefill.pocketId)
+        assertEquals(LocalDate.of(2026, 3, 17), expensePrefill.date)
+        assertEquals("an trua", expensePrefill.note)
 
-        assertTrue(dest is DeeplinkDestination.Add)
-        val prefill = (dest as DeeplinkDestination.Add).prefill
-        assertEquals(TransactionType.TRANSFER, prefill.type)
-        assertEquals(Money(500_000L), prefill.amount)
-        assertEquals(1L, prefill.pocketId)
-        assertEquals(2L, prefill.toPocketId)
-        assertNull(prefill.categoryId)
-        assertEquals(LocalDate.of(2026, 3, 17), prefill.date)
-        assertEquals("chuyen tien", prefill.note)
+        val income =
+            DeeplinkSpecParser.parse(
+                "magicpocket://add?type=INCOME&amount=999999999999&pocket=2&date=2026-03-10",
+                today,
+                activePocketIds,
+            ) as DeeplinkDestination.Add
+        assertEquals(TransactionType.INCOME, income.prefill.type)
+        assertEquals(Money.MAX_AMOUNT, income.prefill.amount)
+        assertEquals(2L, income.prefill.pocketId)
+        assertEquals(LocalDate.of(2026, 3, 10), income.prefill.date)
     }
 
     @Test
-    fun `invalid params non-existent ids and future dates beyond tomorrow are sanitized safely`() {
+    fun `explicit invalid type defaults to EXPENSE and invalid or archived pocket and bad dates are sanitized`() {
         val longNote = "a".repeat(250)
-        val dest =
+        val archivedPocketId = 3L
+        val sanitized =
             DeeplinkSpecParser.parse(
-                "magicpocket://add?type=bogus&amount=0&category=999&pocket=999&to=2&date=2026-03-18&note=$longNote&extra=123",
+                "magicpocket://add?type=bogus&amount=0&pocket=$archivedPocketId" +
+                    "&date=2026-03-18&note=$longNote&extra=123",
                 today,
-                validPockets,
-                validExpenseCats,
-                validIncomeCats,
+                activePocketIds,
             ) as DeeplinkDestination.Add
 
-        assertEquals(TransactionType.EXPENSE, dest.prefill.type)
-        assertNull(dest.prefill.amount)
-        assertNull(dest.prefill.categoryId)
-        assertNull(dest.prefill.pocketId)
-        assertNull(dest.prefill.toPocketId)
-        assertEquals(today, dest.prefill.date)
-        assertEquals(NoteNormalizer.MAX_NOTE_LENGTH, dest.prefill.note?.length)
-    }
+        assertEquals(TransactionType.EXPENSE, sanitized.prefill.type)
+        assertNull(sanitized.prefill.amount)
+        assertNull(sanitized.prefill.pocketId)
+        assertEquals(today, sanitized.prefill.date)
+        assertEquals(NoteNormalizer.MAX_NOTE_LENGTH, sanitized.prefill.note?.length)
 
-    @Test
-    fun `enforces amount cap negative amounts category kind matching and same-pocket transfer`() {
+        val legacyTransfer =
+            DeeplinkSpecParser.parse(
+                "magicpocket://add?type=transfer&amount=-50&pocket=abc&date=bad-date&note=%20%20",
+                today,
+                activePocketIds,
+            ) as DeeplinkDestination.Add
+
+        assertEquals(TransactionType.EXPENSE, legacyTransfer.prefill.type)
+        assertNull(legacyTransfer.prefill.amount)
+        assertNull(legacyTransfer.prefill.pocketId)
+        assertEquals(today, legacyTransfer.prefill.date)
+        assertNull(legacyTransfer.prefill.note)
+
         val overCap =
             DeeplinkSpecParser.parse(
-                "magicpocket://add?type=income&amount=1000000000000&category=1&pocket=1&date=bad-date",
+                "magicpocket://add?type=income&amount=1000000000000&pocket=1",
                 today,
-                validPockets,
-                validExpenseCats,
-                validIncomeCats,
+                activePocketIds,
             ) as DeeplinkDestination.Add
-
         assertEquals(TransactionType.INCOME, overCap.prefill.type)
         assertNull(overCap.prefill.amount)
-        // category=1 is EXPENSE, invalid for INCOME
-        assertNull(overCap.prefill.categoryId)
         assertEquals(1L, overCap.prefill.pocketId)
-        assertEquals(today, overCap.prefill.date)
-
-        val samePocketTransfer =
-            DeeplinkSpecParser.parse(
-                "magicpocket://add?type=transfer&amount=-50&pocket=1&to=1&category=1",
-                today,
-                validPockets,
-                validExpenseCats,
-                validIncomeCats,
-            ) as DeeplinkDestination.Add
-
-        assertEquals(TransactionType.TRANSFER, samePocketTransfer.prefill.type)
-        assertNull(samePocketTransfer.prefill.amount)
-        assertEquals(1L, samePocketTransfer.prefill.pocketId)
-        assertNull(samePocketTransfer.prefill.toPocketId)
-        assertNull(samePocketTransfer.prefill.categoryId)
     }
 }
