@@ -7,8 +7,6 @@ import com.magicpocket.app.di.DogfoodTelemetryHook
 import com.magicpocket.app.di.NoOpDogfoodTelemetryHook
 import com.magicpocket.app.di.ShortcutRefreshHook
 import com.magicpocket.app.di.WidgetRefreshHook
-import com.magicpocket.app.ui.components.FormatHelpers
-import com.magicpocket.app.ui.components.LastSavedDisplay
 import com.magicpocket.app.ui.components.UiText
 import com.magicpocket.app.ui.components.toUiText
 import com.magicpocket.domain.model.AmountUnit
@@ -31,7 +29,6 @@ import com.magicpocket.domain.time.AppClock
 import com.magicpocket.domain.time.TimeBounds
 import com.magicpocket.domain.usecase.AddTransaction
 import com.magicpocket.domain.usecase.AddTransactionRequest
-import com.magicpocket.domain.usecase.DeleteTransaction
 import com.magicpocket.domain.usecase.UpdateTransaction
 import com.magicpocket.domain.usecase.UpdateTransactionRequest
 import kotlinx.coroutines.CoroutineDispatcher
@@ -62,7 +59,6 @@ class EntryViewModel(
     @Volatile private var isQuickAddLockedMode: Boolean,
     private val addTransaction: AddTransaction,
     private val updateTransaction: UpdateTransaction,
-    private val deleteTransaction: DeleteTransaction,
     private val pocketRepository: PocketRepository,
     private val transactionRepository: TransactionRepository,
     private val preferencesRepository: PreferencesRepository,
@@ -102,9 +98,8 @@ class EntryViewModel(
 
     @Volatile
     private var draftDirtyInStore: Boolean = false
-    private var postSaveClearJob: Job? = null
     private val currentDayFlow = MutableStateFlow(initialToday.toEpochDay())
-    private val lockedSessionFlow = MutableStateFlow(LockedSessionState(lockedMode = isQuickAddLockedMode))
+    private val lockedModeFlow = MutableStateFlow(isQuickAddLockedMode)
 
     @Volatile
     private var latestPrefs = AppPreferences()
@@ -138,19 +133,15 @@ class EntryViewModel(
             combine(
                 prefsProjectionFlow,
                 pocketRepository.observeActiveWithBalances(),
-                transactionRepository.observeLatest(),
                 currentDayFlow,
-                lockedSessionFlow,
-            ) { prefs, pockets, latestTxn, epochDay, session ->
+                lockedModeFlow,
+            ) { prefs, pockets, _, lockedMode ->
                 CoreStreamTuple(
                     prefs = prefs,
                     pockets = pockets,
-                    latestTxn = latestTxn,
-                    epochDay = epochDay,
-                    session = session,
+                    lockedMode = lockedMode,
                 )
-            }.collect { (prefs, pockets, latestTxn, epochDay, session) ->
-                val (todayStart, todayEnd) = TimeBounds.dayRangeMillis(epochDay, clock.zoneId())
+            }.collect { (prefs, pockets, lockedMode) ->
                 val current = _uiState.value
 
                 val resolvedPocketId =
@@ -165,28 +156,6 @@ class EntryViewModel(
                             prefs.lastSelectedPocketId,
                         )
                     }
-
-                val sessionTxn =
-                    session.lastSessionSavedTxn?.let { saved ->
-                        if (latestTxn?.id == saved.id) {
-                            latestTxn
-                        } else {
-                            withContext(ioDispatcher) { transactionRepository.getById(saved.id) }
-                        }
-                    }
-
-                val lastSaved =
-                    buildLastSavedDisplay(
-                        latestTxn = latestTxn,
-                        sessionLatestTxn = sessionTxn,
-                        todayEpochDay = epochDay,
-                        todayStart = todayStart,
-                        todayEnd = todayEnd,
-                        pockets = pockets,
-                        archivedEditingPocket = current.archivedEditingPocket,
-                        saveNonce = current.saveSuccessNonce,
-                        sessionState = session,
-                    )
 
                 val prevObservedUnit = lastObservedPrefsUnit
                 lastObservedPrefsUnit = prefs.unit
@@ -216,9 +185,8 @@ class EntryViewModel(
                         parseResult = nextParsed,
                         activePockets = pockets,
                         selectedPocketId = resolvedPocketId,
-                        lastSavedDisplay = lastSaved,
                         showFirstRunPlaceholder = prefs.savedEntryCount == 0 && !state.isEditMode,
-                        isQuickAddLockedMode = session.lockedMode,
+                        isQuickAddLockedMode = lockedMode,
                         soundOnSave = prefs.soundOnSave,
                     )
                 }
@@ -482,16 +450,6 @@ class EntryViewModel(
                 handleSave()
             }
 
-            is EntryEvent.UndoLastTransaction -> {
-                handleUndoLastTransaction(event.transaction)
-            }
-
-            is EntryEvent.EditLastTransaction -> {
-                viewModelScope.launch {
-                    _effects.emit(EntryEffect.NavigateToEditTransaction(event.transactionId))
-                }
-            }
-
             EntryEvent.CancelEdit -> {
                 viewModelScope.launch {
                     _effects.emit(EntryEffect.NavigateBackAfterEdit)
@@ -505,12 +463,10 @@ class EntryViewModel(
         userTouchedInputs = true
         consumePendingResetIfSaving()
         syncCurrentDay()
-        postSaveClearJob?.cancel()
         _uiState.update { state ->
             state.copy(
                 selectedType = type,
                 saveError = null,
-                postSaveSubline = null,
             )
         }
         scheduleDraftSave()
@@ -536,7 +492,6 @@ class EntryViewModel(
         userTouchedInputs = true
         consumePendingResetIfSaving()
         syncCurrentDay()
-        postSaveClearJob?.cancel()
 
         _uiState.update { state ->
             when (token) {
@@ -546,7 +501,6 @@ class EntryViewModel(
                         selectedType = null,
                         parseResult = AmountParseResult.Empty,
                         saveError = null,
-                        postSaveSubline = null,
                     )
                 }
 
@@ -555,7 +509,6 @@ class EntryViewModel(
                         state.copy(
                             selectedType = null,
                             saveError = null,
-                            postSaveSubline = null,
                         )
                     } else {
                         val nextRaw = AmountParser.appendToken(state.rawAmount, token, state.unit)
@@ -564,7 +517,6 @@ class EntryViewModel(
                             rawAmount = nextRaw,
                             parseResult = parsed,
                             saveError = null,
-                            postSaveSubline = null,
                         )
                     }
                 }
@@ -576,7 +528,6 @@ class EntryViewModel(
                         rawAmount = nextRaw,
                         parseResult = parsed,
                         saveError = null,
-                        postSaveSubline = null,
                     )
                 }
             }
@@ -589,7 +540,6 @@ class EntryViewModel(
         userToggledUnit = true
         consumePendingResetIfSaving()
         syncCurrentDay()
-        postSaveClearJob?.cancel()
         var targetUnit = AmountUnit.K
         _uiState.update { state ->
             targetUnit = if (state.unit == AmountUnit.K) AmountUnit.D else AmountUnit.K
@@ -600,7 +550,6 @@ class EntryViewModel(
                 rawAmount = sanitized,
                 parseResult = parsed,
                 saveError = null,
-                postSaveSubline = null,
             )
         }
         scheduleDraftSave()
@@ -726,23 +675,8 @@ class EntryViewModel(
                             isEdit = false,
                             originalCreatedAtMillis = null,
                         )
-                        lockedSessionFlow.update {
-                            it.copy(
-                                savedIds = it.savedIds + addedTxn.id,
-                                lastSessionSavedTxn = addedTxn,
-                            )
-                        }
                         val signPrefix = if (addedTxn.type == TransactionType.INCOME) "+" else "−"
                         val animCompact = signPrefix + MoneyFormatter.formatCompact(addedTxn.amount)
-                        val immediatePostSaveSubline =
-                            if (!isQuickAddLockedMode) {
-                                UiText.StringResource(
-                                    R.string.entry_subline_saved_format,
-                                    signPrefix + MoneyFormatter.formatFull(addedTxn.amount),
-                                )
-                            } else {
-                                null
-                            }
 
                         _uiState.update { current ->
                             val keepRawAmount = startedNextEntry || current.rawAmount != submittedRawAmount
@@ -756,23 +690,10 @@ class EntryViewModel(
                                     if (shouldResetAmount) AmountParseResult.Empty else current.parseResult,
                                 selectedType = if (!keepType) null else current.selectedType,
                                 note = if (!keepNote) "" else current.note,
-                                postSaveSubline =
-                                    if (shouldResetAmount && !keepType) {
-                                        immediatePostSaveSubline
-                                    } else {
-                                        current.postSaveSubline
-                                    },
                                 saveSuccessNonce = current.saveSuccessNonce + 1,
                                 lastSavedAnimationText = animCompact,
                                 saveError = null,
                             )
-                        }
-
-                        if (immediatePostSaveSubline != null &&
-                            _uiState.value.rawAmount.isEmpty() &&
-                            _uiState.value.selectedType == null
-                        ) {
-                            schedulePostSaveSublineClear()
                         }
 
                         launchClearDraftIfNeeded()
@@ -808,39 +729,7 @@ class EntryViewModel(
                 parseResult = AmountParseResult.Empty,
                 note = "",
                 saveError = null,
-                postSaveSubline = null,
             )
-        }
-    }
-
-    private fun handleUndoLastTransaction(transaction: Transaction) {
-        viewModelScope.launch {
-            when (val res = withContext(ioDispatcher) { deleteTransaction(transaction.id) }) {
-                is AppResult.Success -> {
-                    dogfoodTelemetryHook.onUndoPerformed()
-                    lockedSessionFlow.update {
-                        it.copy(
-                            savedIds = it.savedIds - transaction.id,
-                            lastSessionSavedTxn =
-                                if (it.lastSessionSavedTxn?.id == transaction.id) {
-                                    null
-                                } else {
-                                    it.lastSessionSavedTxn
-                                },
-                        )
-                    }
-                    postSaveClearJob?.cancel()
-                    _uiState.update { it.copy(postSaveSubline = null) }
-                    viewModelScope.launch(ioDispatcher + NonCancellable) {
-                        widgetRefreshHook.refresh()
-                        shortcutRefreshHook.refreshDynamicShortcuts()
-                    }
-                }
-
-                is AppResult.Failure -> {
-                    _effects.emit(EntryEffect.ShowMessage(res.error.toUiText()))
-                }
-            }
         }
     }
 
@@ -942,12 +831,11 @@ class EntryViewModel(
     fun setQuickAddLockedMode(locked: Boolean) {
         if (isQuickAddLockedMode == locked) return
         isQuickAddLockedMode = locked
-        lockedSessionFlow.update { it.copy(lockedMode = locked) }
+        lockedModeFlow.value = locked
         _uiState.update { current ->
             current.copy(
                 isQuickAddLockedMode = locked,
                 recentNotes = if (locked) emptyList() else current.recentNotes,
-                postSaveSubline = if (locked) null else current.postSaveSubline,
             )
         }
         if (!locked) {
@@ -966,21 +854,11 @@ class EntryViewModel(
         }
     }
 
-    private fun schedulePostSaveSublineClear() {
-        postSaveClearJob?.cancel()
-        postSaveClearJob =
-            viewModelScope.launch {
-                delay(POST_SAVE_SUBLINE_DURATION_MS)
-                _uiState.update { it.copy(postSaveSubline = null) }
-            }
-    }
-
     private fun syncCurrentDay() {
         val actualToday = TimeBounds.todayDate(clock)
         val actualEpochDay = actualToday.toEpochDay()
         if (currentDayFlow.value != actualEpochDay) {
             currentDayFlow.value = actualEpochDay
-            lockedSessionFlow.value = LockedSessionState(lockedMode = isQuickAddLockedMode)
             _uiState.update { state ->
                 val updatedSelected =
                     if (state.selectedDate == state.todayDate) actualToday else state.selectedDate
@@ -990,52 +868,6 @@ class EntryViewModel(
                 )
             }
         }
-    }
-
-    private fun buildLastSavedDisplay(
-        latestTxn: Transaction?,
-        sessionLatestTxn: Transaction?,
-        todayEpochDay: Long,
-        todayStart: Long,
-        todayEnd: Long,
-        pockets: List<PocketWithBalance>,
-        archivedEditingPocket: PocketWithBalance?,
-        saveNonce: Int,
-        sessionState: LockedSessionState,
-    ): LastSavedDisplay {
-        val visibleLatest =
-            sessionLatestTxn
-                ?: latestTxn?.takeIf { txn ->
-                    txn.occurredAtMillis in todayStart until todayEnd &&
-                        (!isQuickAddLockedMode || txn.id in sessionState.savedIds)
-                }
-        if (visibleLatest != null) {
-            val allLookupPockets =
-                if (archivedEditingPocket != null) pockets + archivedEditingPocket else pockets
-            val pocketName =
-                allLookupPockets
-                    .firstOrNull { it.pocket.id == visibleLatest.pocketId }
-                    ?.pocket
-                    ?.name
-                    .orEmpty()
-            val txnEpochDay = TimeBounds.epochDayOf(visibleLatest.occurredAtMillis, clock.zoneId())
-            val dateLabel =
-                if (txnEpochDay != todayEpochDay) {
-                    FormatHelpers.formatRelativeDateUiText(
-                        epochDay = txnEpochDay,
-                        todayEpochDay = todayEpochDay,
-                    )
-                } else {
-                    null
-                }
-            return LastSavedDisplay.TransactionSaved(
-                transaction = visibleLatest,
-                pocketName = pocketName,
-                saveNonce = saveNonce,
-                dateLabel = dateLabel,
-            )
-        }
-        return LastSavedDisplay.EmptyToday
     }
 
     private fun resolveSelectedPocketId(
@@ -1086,9 +918,7 @@ class EntryViewModel(
     private data class CoreStreamTuple(
         val prefs: EntryPrefsProjection,
         val pockets: List<PocketWithBalance>,
-        val latestTxn: Transaction?,
-        val epochDay: Long,
-        val session: LockedSessionState,
+        val lockedMode: Boolean,
     )
 
     private data class InitSnapshot(
@@ -1100,16 +930,9 @@ class EntryViewModel(
         val archivedEditingPocket: PocketWithBalance? = null,
     )
 
-    private data class LockedSessionState(
-        val savedIds: Set<Long> = emptySet(),
-        val lastSessionSavedTxn: Transaction? = null,
-        val lockedMode: Boolean = false,
-    )
-
     companion object {
         private const val RECENT_NOTES_LIMIT = 15
         private const val DRAFT_TTL_MILLIS = 10L * 60L * 1000L
         private const val DRAFT_SAVE_DEBOUNCE_MS = 400L
-        private const val POST_SAVE_SUBLINE_DURATION_MS = 4_500L
     }
 }

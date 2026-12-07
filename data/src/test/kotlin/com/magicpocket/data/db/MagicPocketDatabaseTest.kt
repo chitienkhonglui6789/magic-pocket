@@ -136,6 +136,94 @@ class MagicPocketDatabaseTest {
         }
 
     @Test
+    fun `observePocketAllTimeSummaries aggregates across months and excludes adjustments`() =
+        runTest {
+            val bankId =
+                database.pocketDao().insert(
+                    PocketEntity(
+                        name = "Ngân hàng",
+                        kind = PocketKind.BANK.name,
+                        initialBalance = 0L,
+                        sortOrder = 1,
+                        isArchived = false,
+                        createdAt = clock.nowMillis(),
+                    ),
+                )
+            val cashId = 1L
+            val marchNow = clock.nowMillis()
+            val febMillis =
+                LocalDateTime
+                    .of(2026, 2, 15, 12, 0)
+                    .atZone(clock.zoneId())
+                    .toInstant()
+                    .toEpochMilli()
+
+            val txns =
+                listOf(
+                    Transaction(
+                        0L,
+                        TransactionType.INCOME,
+                        Money(1_000_000L),
+                        cashId,
+                        "Thưởng T3",
+                        marchNow,
+                        marchNow,
+                        marchNow,
+                    ),
+                    Transaction(
+                        0L,
+                        TransactionType.EXPENSE,
+                        Money(250_000L),
+                        cashId,
+                        "Ăn T2",
+                        febMillis,
+                        febMillis,
+                        febMillis,
+                    ),
+                    Transaction(
+                        0L,
+                        TransactionType.ADJUSTMENT,
+                        Money(500_000L),
+                        cashId,
+                        "Điều chỉnh",
+                        marchNow,
+                        marchNow,
+                        marchNow,
+                    ),
+                    Transaction(
+                        0L,
+                        TransactionType.INCOME,
+                        Money(2_000_000L),
+                        bankId,
+                        "Lương T2",
+                        febMillis,
+                        febMillis,
+                        febMillis,
+                    ),
+                    Transaction(
+                        0L,
+                        TransactionType.EXPENSE,
+                        Money(300_000L),
+                        bankId,
+                        "Mua T3",
+                        marchNow,
+                        marchNow,
+                        marchNow,
+                    ),
+                )
+            txns.forEach { assertTrue(txnRepo.insert(it) is AppResult.Success) }
+
+            val allTime = txnRepo.observePocketAllTimeSummaries().first()
+            assertEquals(
+                setOf(
+                    PocketMonthlySummary(cashId, incomeTotal = Money(1_000_000L), expenseTotal = Money(250_000L)),
+                    PocketMonthlySummary(bankId, incomeTotal = Money(2_000_000L), expenseTotal = Money(300_000L)),
+                ),
+                allTime.toSet(),
+            )
+        }
+
+    @Test
     fun `month summaries and period queries respect Asia_Ho_Chi_Minh 23_59_59 boundary`() =
         runTest {
             val hcm = ZoneId.of("Asia/Ho_Chi_Minh")

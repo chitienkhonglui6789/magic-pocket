@@ -12,7 +12,6 @@ import com.magicpocket.app.testutil.FakeAppTransactionRepository
 import com.magicpocket.app.testutil.FakeShortcutRefreshHook
 import com.magicpocket.app.testutil.FakeWidgetRefreshHook
 import com.magicpocket.app.testutil.MainDispatcherRule
-import com.magicpocket.app.ui.components.LastSavedDisplay
 import com.magicpocket.app.ui.components.UiText
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppPreferences
@@ -23,11 +22,9 @@ import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
 import com.magicpocket.domain.parser.KeypadToken
-import com.magicpocket.domain.parser.MoneyFormatter
 import com.magicpocket.domain.repository.PreferencesRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.usecase.AddTransaction
-import com.magicpocket.domain.usecase.DeleteTransaction
 import com.magicpocket.domain.usecase.UpdateTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -77,13 +74,11 @@ class EntryViewModelTest {
     ): EntryViewModel {
         val addTxn = AddTransaction(transactionRepo, pocketRepo, preferencesRepo, clock)
         val updateTxn = UpdateTransaction(transactionRepo, pocketRepo, clock)
-        val deleteTxn = DeleteTransaction(transactionRepo)
         return EntryViewModel(
             args = args,
             isQuickAddLockedMode = lockedMode,
             addTransaction = addTxn,
             updateTransaction = updateTxn,
-            deleteTransaction = deleteTxn,
             pocketRepository = pocketRepo,
             transactionRepository = transactionRepo,
             preferencesRepository = preferencesRepo,
@@ -156,7 +151,7 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `fast capture loop saves resets to neutral preserves date and pocket and supports undo`() =
+    fun `fast capture loop saves resets to neutral preserves date and pocket and emits save animation`() =
         runTest {
             val vm = createViewModel()
             runCurrent()
@@ -194,21 +189,8 @@ class EntryViewModelTest {
             assertEquals(AmountParseResult.Empty, afterSave.parseResult)
             assertEquals("", afterSave.note)
             assertEquals(2L, afterSave.selectedPocketId)
-            assertTrue(afterSave.lastSavedDisplay is LastSavedDisplay.TransactionSaved)
-            assertEquals(
-                UiText.StringResource(
-                    R.string.entry_subline_saved_format,
-                    "−" + MoneyFormatter.formatFull(Money(25_000L)),
-                ),
-                afterSave.postSaveSubline,
-            )
-
-            // Undo last saved transaction deletes it
-            vm.onEvent(EntryEvent.UndoLastTransaction(saved))
-            runCurrent()
-            assertEquals(0, txnRepo.countAll())
-            assertEquals(LastSavedDisplay.EmptyToday, vm.uiState.value.lastSavedDisplay)
-            assertNull(vm.uiState.value.postSaveSubline)
+            assertEquals(1, afterSave.saveSuccessNonce)
+            assertEquals("−25k", afterSave.lastSavedAnimationText)
 
             // Backdated entry preserves selectedDate & selectedPocketId across Save
             val yesterday = LocalDate.of(2026, 3, 17)
@@ -218,13 +200,15 @@ class EntryViewModelTest {
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
             vm.onEvent(EntryEvent.Save)
             runCurrent()
-            assertEquals(1, txnRepo.countAll())
-            val secondSaved = txnRepo.snapshot().first()
+            assertEquals(2, txnRepo.countAll())
+            val secondSaved = txnRepo.snapshot().maxBy { it.id }
             assertEquals(TransactionType.INCOME, secondSaved.type)
             assertEquals(Money(30_000L), secondSaved.amount)
             assertEquals(yesterday, vm.uiState.value.selectedDate)
             assertEquals(2L, vm.uiState.value.selectedPocketId)
             assertNull(vm.uiState.value.selectedType)
+            assertEquals(2, vm.uiState.value.saveSuccessNonce)
+            assertEquals("+30k", vm.uiState.value.lastSavedAnimationText)
         }
 
     @Test
@@ -453,7 +437,7 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `quickAddLockedMode hides pre-lock entries recentNotes draft and postSaveSubline`() =
+    fun `quickAddLockedMode hides pre-lock recentNotes and draft and saves cleanly`() =
         runTest {
             val now = clock.nowMillis()
             txnRepo.seed(
@@ -485,7 +469,6 @@ class EntryViewModelTest {
             runCurrent()
 
             assertTrue(vm.uiState.value.isQuickAddLockedMode)
-            assertEquals(LastSavedDisplay.EmptyToday, vm.uiState.value.lastSavedDisplay)
             assertTrue(
                 vm.uiState.value.recentNotes
                     .isEmpty(),
@@ -499,11 +482,11 @@ class EntryViewModelTest {
             vm.onEvent(EntryEvent.Save)
             runCurrent()
 
-            // Post-save subline stays hidden in locked mode, while current session save appears in LastSavedLine
-            assertNull(vm.uiState.value.postSaveSubline)
-            assertTrue(vm.uiState.value.lastSavedDisplay is LastSavedDisplay.TransactionSaved)
-            val displayed = (vm.uiState.value.lastSavedDisplay as LastSavedDisplay.TransactionSaved).transaction
-            assertEquals(Money(30_000L), displayed.amount)
+            assertEquals(2, txnRepo.countAll())
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertNull(vm.uiState.value.selectedType)
+            assertEquals(1, vm.uiState.value.saveSuccessNonce)
+            assertEquals("−30k", vm.uiState.value.lastSavedAnimationText)
 
             // Unlock reveals recent notes
             vm.setQuickAddLockedMode(false)

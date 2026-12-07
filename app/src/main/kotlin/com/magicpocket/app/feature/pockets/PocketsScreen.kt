@@ -176,20 +176,6 @@ fun PocketsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "month_selector") {
-                    MonthSelectorHeader(
-                        year = state.selectedMonth.year,
-                        month = state.selectedMonth.monthValue,
-                        canGoNext = state.canGoNextMonth,
-                        onPrevMonth = { viewModel.onEvent(PocketsEvent.PreviousMonth) },
-                        onNextMonth = { viewModel.onEvent(PocketsEvent.NextMonth) },
-                    )
-                }
-
-                item(key = "total_balance_header") {
-                    TotalBalanceHeaderRow(totalBalance = state.totalBalance)
-                }
-
                 itemsIndexed(
                     items = state.activePockets,
                     key = { _, item -> "active_pocket_${item.item.pocket.id}" },
@@ -293,87 +279,6 @@ fun PocketsScreen(
             },
             onDismiss = { viewModel.onEvent(PocketsEvent.CloseAdjustDialog) },
         )
-    }
-}
-
-@Composable
-internal fun MonthSelectorHeader(
-    year: Int,
-    month: Int,
-    canGoNext: Boolean,
-    onPrevMonth: () -> Unit,
-    onNextMonth: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onPrevMonth,
-            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_left),
-                contentDescription = stringResource(R.string.cd_prev_month),
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.stats_month_title_format, month, year),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-
-        IconButton(
-            onClick = onNextMonth,
-            enabled = canGoNext,
-            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right),
-                contentDescription = stringResource(R.string.cd_next_month),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TotalBalanceHeaderRow(totalBalance: Money) {
-    val semanticColors = LocalSemanticColors.current
-    Surface(
-        shape = CardShape,
-        color = semanticColors.surfaceSecondary,
-        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        FlowRow(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.pockets_total_label),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            MoneyText(
-                money = totalBalance,
-                style = MaterialTheme.typography.titleMedium,
-                color =
-                    if (totalBalance.isNegative) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-            )
-        }
     }
 }
 
@@ -523,8 +428,8 @@ private fun ActivePocketCard(
                     text =
                         stringResource(
                             R.string.pockets_monthly_summary_format,
-                            MoneyFormatter.formatCompact(listItem.monthlyIncome),
-                            MoneyFormatter.formatCompact(listItem.monthlyExpense),
+                            MoneyFormatter.formatCompact(listItem.totalIncome),
+                            MoneyFormatter.formatCompact(listItem.totalExpense),
                         ),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

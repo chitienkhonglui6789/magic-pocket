@@ -13,10 +13,8 @@ import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.repository.PocketRepository
 import com.magicpocket.domain.repository.TransactionRepository
 import com.magicpocket.domain.time.AppClock
-import com.magicpocket.domain.time.TimeBounds
 import com.magicpocket.domain.usecase.DeleteTransaction
 import com.magicpocket.domain.usecase.ReconcilePocketBalance
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,11 +22,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class PocketsViewModel(
     private val pocketRepository: PocketRepository,
     private val transactionRepository: TransactionRepository,
@@ -37,10 +33,7 @@ class PocketsViewModel(
     private val widgetRefreshHook: WidgetRefreshHook,
     private val clock: AppClock,
 ) : ViewModel() {
-    private val initialMonth = TimeBounds.yearMonthOf(clock.nowMillis(), clock.zoneId())
-    private val selectedMonthFlow = MutableStateFlow(initialMonth)
-
-    private val _uiState = MutableStateFlow(PocketsUiState(selectedMonth = initialMonth))
+    private val _uiState = MutableStateFlow(PocketsUiState())
     val uiState: StateFlow<PocketsUiState> = _uiState.asStateFlow()
 
     private val _effects = MutableSharedFlow<PocketsEffect>(extraBufferCapacity = 16)
@@ -51,21 +44,13 @@ class PocketsViewModel(
     }
 
     private fun observePockets() {
-        val monthlySummariesFlow =
-            selectedMonthFlow.flatMapLatest { month ->
-                val (startMillis, endMillis) = TimeBounds.monthRangeMillis(month, clock.zoneId())
-                transactionRepository.observePocketMonthlySummaries(startMillis, endMillis)
-            }
-
         viewModelScope.launch {
             combine(
                 pocketRepository.observeAllWithBalances(),
-                monthlySummariesFlow,
-                selectedMonthFlow,
-            ) { all, summaries, month ->
-                Triple(all, summaries, month)
-            }.collect { (all, summaries, month) ->
-                val currentMonth = TimeBounds.yearMonthOf(clock.nowMillis(), clock.zoneId())
+                transactionRepository.observePocketAllTimeSummaries(),
+            ) { all, summaries ->
+                all to summaries
+            }.collect { (all, summaries) ->
                 val activeRaw = all.filter { !it.pocket.isArchived }.sortedBy { it.pocket.sortOrder }
                 val archived = all.filter { it.pocket.isArchived }.sortedBy { it.pocket.sortOrder }
                 val summaryByPocketId = summaries.associateBy { it.pocketId }
@@ -74,20 +59,16 @@ class PocketsViewModel(
                         val summary = summaryByPocketId[pocketWithBalance.pocket.id]
                         PocketListItem(
                             item = pocketWithBalance,
-                            monthlyIncome = summary?.incomeTotal ?: Money.ZERO,
-                            monthlyExpense = summary?.expenseTotal ?: Money.ZERO,
+                            totalIncome = summary?.incomeTotal ?: Money.ZERO,
+                            totalExpense = summary?.expenseTotal ?: Money.ZERO,
                         )
                     }
-                val totalBalance = Money(activeRaw.sumOf { it.balance.amountVnd })
                 val txMap =
                     all.associate { item ->
                         item.pocket.id to pocketRepository.hasTransactions(item.pocket.id)
                     }
                 _uiState.update { state ->
                     state.copy(
-                        selectedMonth = month,
-                        canGoNextMonth = month < currentMonth,
-                        totalBalance = totalBalance,
                         activePockets = activeItems,
                         archivedPockets = archived,
                         hasTransactionsByPocketId = txMap,
@@ -99,18 +80,6 @@ class PocketsViewModel(
 
     fun onEvent(event: PocketsEvent) {
         when (event) {
-            PocketsEvent.PreviousMonth -> {
-                selectedMonthFlow.update { it.minusMonths(1) }
-            }
-
-            PocketsEvent.NextMonth -> {
-                val currentMonth = TimeBounds.yearMonthOf(clock.nowMillis(), clock.zoneId())
-                selectedMonthFlow.update { current ->
-                    val next = current.plusMonths(1)
-                    if (next <= currentMonth) next else current
-                }
-            }
-
             PocketsEvent.ToggleArchivedExpanded -> {
                 _uiState.update { it.copy(isArchivedExpanded = !it.isArchivedExpanded) }
             }

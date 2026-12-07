@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,10 +15,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -71,8 +69,6 @@ import com.magicpocket.app.ui.components.AmountKeypad
 import com.magicpocket.app.ui.components.AppHapticType
 import com.magicpocket.app.ui.components.DateChipsRow
 import com.magicpocket.app.ui.components.FormatHelpers
-import com.magicpocket.app.ui.components.LastSavedDisplay
-import com.magicpocket.app.ui.components.LastSavedLine
 import com.magicpocket.app.ui.components.PocketIcons
 import com.magicpocket.app.ui.components.PocketSheet
 import com.magicpocket.app.ui.components.SaveSoundPlayer
@@ -84,7 +80,6 @@ import com.magicpocket.app.ui.theme.CtaShape
 import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.domain.model.PocketKind
-import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.KeypadToken
 import com.magicpocket.domain.parser.NoteNormalizer
@@ -98,7 +93,6 @@ fun EntryScreen(
     onOpenSettings: () -> Unit,
     onOpenPockets: () -> Unit,
     onNavigateBack: () -> Unit,
-    onEditTransaction: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -106,10 +100,6 @@ fun EntryScreen(
     val semanticColors = LocalSemanticColors.current
     val haptic = rememberAppHapticPerformer()
 
-    val onEditLastTransaction =
-        remember(viewModel) { { txId: Long -> viewModel.onEvent(EntryEvent.EditLastTransaction(txId)) } }
-    val onUndoLastTransaction =
-        remember(viewModel) { { tx: Transaction -> viewModel.onEvent(EntryEvent.UndoLastTransaction(tx)) } }
     val onCancelEdit = remember(viewModel) { { viewModel.onEvent(EntryEvent.CancelEdit) } }
     val onToggleUnit = remember(viewModel) { { viewModel.onEvent(EntryEvent.ToggleUnit) } }
     val onPickPocket = remember(viewModel) { { viewModel.onEvent(EntryEvent.OpenPocketSheet) } }
@@ -143,10 +133,6 @@ fun EntryScreen(
                 EntryEffect.NavigateBackAfterEdit -> {
                     onNavigateBack()
                 }
-
-                is EntryEffect.NavigateToEditTransaction -> {
-                    onEditTransaction(effect.transactionId)
-                }
             }
         }
     }
@@ -172,7 +158,8 @@ fun EntryScreen(
                         .padding(top = 6.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // 1. Top Bar: LastSavedLine + Settings (or Edit header) + optional Locked badge
+                // 1. Top Bar: Pocket selector + Settings (or Edit header) + optional Locked badge
+                val selectedPocket = state.selectedPocket
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -180,9 +167,9 @@ fun EntryScreen(
                     EntryHeaderRow(
                         isEditMode = state.isEditMode,
                         isQuickAddLockedMode = state.isQuickAddLockedMode,
-                        lastSavedDisplay = state.lastSavedDisplay,
-                        onEditLastTransaction = onEditLastTransaction,
-                        onUndoLastTransaction = onUndoLastTransaction,
+                        selectedPocketName = selectedPocket?.pocket?.name.orEmpty(),
+                        selectedPocketKind = selectedPocket?.pocket?.kind ?: PocketKind.CASH,
+                        onOpenPocket = onPickPocket,
                         onOpenSettings = onOpenSettings,
                         onCancelEdit = onCancelEdit,
                     )
@@ -234,32 +221,23 @@ fun EntryScreen(
                         selectedType = state.selectedType,
                         unit = state.unit,
                         showFirstRunPlaceholder = state.showFirstRunPlaceholder,
-                        isQuickAddLockedMode = state.isQuickAddLockedMode,
-                        postSaveSubline = state.postSaveSubline,
-                        lastSavedDisplay = state.lastSavedDisplay,
                         onToggleUnit = onToggleUnit,
-                        onUndoLastTransaction = onUndoLastTransaction,
                         saveSuccessNonce = state.saveSuccessNonce,
                         lastSavedAnimationText = state.lastSavedAnimationText,
                     )
                 }
 
-                // 3. Compact 1-line metadata row (Ngày · Túi · Ghi chú) + DateChips + inline error
+                // 3. Fixed 50/50 metadata row (Ngày · Ghi chú) + DateChips + inline error
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val selectedPocket = state.selectedPocket
-
                     ContextPillsRow(
                         selectedDate = state.selectedDate,
                         todayDate = state.todayDate,
                         showDateChips = state.showDateChips,
-                        selectedPocketName = selectedPocket?.pocket?.name.orEmpty(),
-                        selectedPocketKind = selectedPocket?.pocket?.kind ?: PocketKind.CASH,
                         note = state.note,
                         onToggleDate = onToggleDate,
-                        onOpenPocket = onPickPocket,
                         onOpenNote = onOpenNote,
                     )
 
@@ -353,9 +331,9 @@ fun EntryScreen(
 private fun EntryHeaderRow(
     isEditMode: Boolean,
     isQuickAddLockedMode: Boolean,
-    lastSavedDisplay: LastSavedDisplay,
-    onEditLastTransaction: (Long) -> Unit,
-    onUndoLastTransaction: (Transaction) -> Unit,
+    selectedPocketName: String,
+    selectedPocketKind: PocketKind,
+    onOpenPocket: () -> Unit,
     onOpenSettings: () -> Unit,
     onCancelEdit: () -> Unit,
 ) {
@@ -367,6 +345,7 @@ private fun EntryHeaderRow(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconButton(
                 onClick = onCancelEdit,
@@ -378,12 +357,10 @@ private fun EntryHeaderRow(
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Text(
-                text = stringResource(R.string.entry_edit_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            HeaderPocketSelector(
+                pocketName = selectedPocketName,
+                pocketKind = selectedPocketKind,
+                onClick = onOpenPocket,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
@@ -409,11 +386,10 @@ private fun EntryHeaderRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LastSavedLine(
-                display = lastSavedDisplay,
-                onEditLastTransaction = onEditLastTransaction,
-                onUndoLastTransaction = onUndoLastTransaction,
-                allowEdit = !isQuickAddLockedMode,
+            HeaderPocketSelector(
+                pocketName = selectedPocketName,
+                pocketKind = selectedPocketKind,
+                onClick = onOpenPocket,
                 modifier = Modifier.weight(1f),
             )
 
@@ -433,17 +409,67 @@ private fun EntryHeaderRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HeaderPocketSelector(
+    pocketName: String,
+    pocketKind: PocketKind,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semanticColors = LocalSemanticColors.current
+    val pickPocketCd = stringResource(R.string.cd_pick_pocket)
+    val displayLabel = pocketName.ifBlank { stringResource(R.string.pocket_select_title) }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = semanticColors.surfaceSecondary,
+        border = BorderStroke(1.dp, semanticColors.hairlineBorder),
+        modifier =
+            modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .semantics { contentDescription = pickPocketCd },
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painter = painterResource(PocketIcons.drawableForPocket(pocketKind)),
+                contentDescription = null,
+                tint = semanticColors.accentBlue,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_down),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ContextPillsRow(
     selectedDate: LocalDate,
     todayDate: LocalDate,
     showDateChips: Boolean,
-    selectedPocketName: String,
-    selectedPocketKind: PocketKind,
     note: String,
     onToggleDate: () -> Unit,
-    onOpenPocket: () -> Unit,
     onOpenNote: () -> Unit,
 ) {
     val semanticColors = LocalSemanticColors.current
@@ -457,28 +483,20 @@ private fun ContextPillsRow(
     val noteHighlighted = note.isNotBlank()
 
     val pickDateCd = stringResource(R.string.cd_pick_date)
-    val pickPocketCd = stringResource(R.string.cd_pick_pocket)
     val pickNoteCd = stringResource(R.string.cd_pick_note)
-
-    val pocketLabel =
-        if (selectedPocketName.isNotBlank()) {
-            stringResource(R.string.pocket_prefix_format, selectedPocketName)
-        } else {
-            stringResource(R.string.pocket_select_title)
-        }
 
     val strokeWidthPx = with(LocalDensity.current) { 1.dp.toPx() }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
 
-    FlowRow(
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 1. Date Pill
+        // 1. Date Pill (50%)
         Surface(
             onClick = onToggleDate,
             shape = PillShape,
@@ -490,13 +508,17 @@ private fun ContextPillsRow(
                 ),
             modifier =
                 Modifier
-                    .defaultMinSize(minHeight = 36.dp)
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 40.dp)
                     .semantics { contentDescription = pickDateCd },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_calendar),
@@ -521,45 +543,12 @@ private fun ContextPillsRow(
                         },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }
 
-        // 2. Pocket Pill
-        Surface(
-            onClick = onOpenPocket,
-            shape = PillShape,
-            color = semanticColors.entryBackground,
-            border = BorderStroke(1.dp, semanticColors.hairlineBorder),
-            modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 36.dp)
-                    .semantics { contentDescription = pickPocketCd },
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Icon(
-                    painter = painterResource(PocketIcons.drawableForPocket(selectedPocketKind)),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = pocketLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 136.dp),
-                )
-            }
-        }
-
-        // 3. Note Pill (dashed 1dp border when empty, solid blue tint + snippet when filled)
+        // 2. Note Pill (50% — dashed 1dp border when empty, solid blue tint + snippet when filled)
         Surface(
             onClick = onOpenNote,
             shape = PillShape,
@@ -572,7 +561,8 @@ private fun ContextPillsRow(
                 },
             modifier =
                 Modifier
-                    .defaultMinSize(minHeight = 36.dp)
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 40.dp)
                     .then(
                         if (!noteHighlighted) {
                             Modifier.drawBehind {
@@ -592,9 +582,12 @@ private fun ContextPillsRow(
                     ).semantics { contentDescription = pickNoteCd },
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_note),
@@ -624,7 +617,7 @@ private fun ContextPillsRow(
                         },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 140.dp),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }

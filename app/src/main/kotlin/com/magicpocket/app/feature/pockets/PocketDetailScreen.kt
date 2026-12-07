@@ -534,6 +534,49 @@ private fun PocketSummaryHeaderCard(
 }
 
 @Composable
+private fun MonthSelectorHeader(
+    year: Int,
+    month: Int,
+    canGoNext: Boolean,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onPrevMonth,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_left),
+                contentDescription = stringResource(R.string.cd_prev_month),
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.stats_month_title_format, month, year),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        IconButton(
+            onClick = onNextMonth,
+            enabled = canGoNext,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = stringResource(R.string.cd_next_month),
+            )
+        }
+    }
+}
+
+@Composable
 private fun TypeFilterChipsRow(
     selectedType: TransactionType?,
     onSelectType: (TransactionType?) -> Unit,

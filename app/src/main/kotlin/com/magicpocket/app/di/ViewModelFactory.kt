@@ -22,7 +22,6 @@ class EntryViewModelFactory(
                 isQuickAddLockedMode = isQuickAddLockedMode,
                 addTransaction = container.addTransaction,
                 updateTransaction = container.updateTransaction,
-                deleteTransaction = container.deleteTransaction,
                 pocketRepository = container.pocketRepository,
                 transactionRepository = container.transactionRepository,
                 preferencesRepository = container.preferencesRepository,

@@ -27,7 +27,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDateTime
-import java.time.YearMonth
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PocketsViewModelTest {
@@ -72,7 +71,7 @@ class PocketsViewModelTest {
     }
 
     @Test
-    fun `tier 1 computes active balances total and per-pocket monthly summaries excluding adjustments`() =
+    fun `tier 1 computes active balances and per-pocket all-time summaries excluding adjustments`() =
         runTest {
             val marchNow = clock.nowMillis()
             val febMillis =
@@ -128,46 +127,18 @@ class PocketsViewModelTest {
             runCurrent()
 
             val state = vm.uiState.value
-            assertEquals(YearMonth.of(2026, 3), state.selectedMonth)
-            assertFalse(state.canGoNextMonth)
-            // Total balance sums active pockets only (1_550_000 + 5_700_000 = 7_250_000), excludes archivedPocket
-            assertEquals(Money(7_250_000L), state.totalBalance)
             assertEquals(2, state.activePockets.size)
             assertEquals(1, state.archivedPockets.size)
 
             val cashItem = state.activePockets.first { it.item.pocket.id == 1L }
             assertEquals(Money(1_550_000L), cashItem.item.balance)
-            assertEquals(Money(500_000L), cashItem.monthlyIncome)
-            assertEquals(Money(150_000L), cashItem.monthlyExpense)
+            assertEquals(Money(500_000L), cashItem.totalIncome)
+            assertEquals(Money(150_000L), cashItem.totalExpense)
 
             val bankItem = state.activePockets.first { it.item.pocket.id == 2L }
             assertEquals(Money(5_700_000L), bankItem.item.balance)
-            assertEquals(Money.ZERO, bankItem.monthlyIncome)
-            assertEquals(Money(300_000L), bankItem.monthlyExpense)
-
-            // Navigate to previous month (Feb 2026) -> updates per-pocket monthly Thu/Chi and enables NextMonth
-            vm.onEvent(PocketsEvent.PreviousMonth)
-            runCurrent()
-            val febState = vm.uiState.value
-            assertEquals(YearMonth.of(2026, 2), febState.selectedMonth)
-            assertTrue(febState.canGoNextMonth)
-            assertEquals(
-                Money(1_000_000L),
-                febState.activePockets.first { it.item.pocket.id == 2L }.monthlyIncome,
-            )
-            assertEquals(
-                Money.ZERO,
-                febState.activePockets.first { it.item.pocket.id == 1L }.monthlyIncome,
-            )
-
-            // NextMonth returns to March and caps at current month
-            vm.onEvent(PocketsEvent.NextMonth)
-            runCurrent()
-            assertEquals(YearMonth.of(2026, 3), vm.uiState.value.selectedMonth)
-            assertFalse(vm.uiState.value.canGoNextMonth)
-            vm.onEvent(PocketsEvent.NextMonth)
-            runCurrent()
-            assertEquals(YearMonth.of(2026, 3), vm.uiState.value.selectedMonth)
+            assertEquals(Money(1_000_000L), bankItem.totalIncome)
+            assertEquals(Money(300_000L), bankItem.totalExpense)
         }
 
     @Test
@@ -189,7 +160,6 @@ class PocketsViewModelTest {
                     .last()
                     .item.pocket
             assertEquals("Ví MoMo", momo.name)
-            assertEquals(Money(6_250_000L), vm.uiState.value.totalBalance)
 
             // Invalid blank name emits ShowMessage and keeps dialog open
             vm.onEvent(PocketsEvent.OpenAddDialog)

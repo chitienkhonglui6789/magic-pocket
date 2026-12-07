@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -43,11 +41,9 @@ import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.Money
-import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
 import com.magicpocket.domain.parser.MoneyFormatter
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -58,11 +54,7 @@ fun AmountDisplay(
     selectedType: TransactionType?,
     unit: AmountUnit,
     showFirstRunPlaceholder: Boolean,
-    isQuickAddLockedMode: Boolean,
-    postSaveSubline: UiText?,
-    lastSavedDisplay: LastSavedDisplay,
     onToggleUnit: () -> Unit,
-    onUndoLastTransaction: (Transaction) -> Unit,
     modifier: Modifier = Modifier,
     saveSuccessNonce: Int = 0,
     lastSavedAnimationText: String? = null,
@@ -310,7 +302,7 @@ fun AmountDisplay(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Single-line subline (Validation Error / Neutral-sign Hint / Post-save Confirmation)
+            // Single-line subline (Validation Error / Neutral-sign Hint)
             Box(
                 modifier =
                     Modifier
@@ -318,14 +310,6 @@ fun AmountDisplay(
                         .heightIn(min = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val lockedSessionTxn =
-                    if (isQuickAddLockedMode && rawAmount.isEmpty() && selectedType == null) {
-                        (lastSavedDisplay as? LastSavedDisplay.TransactionSaved)?.transaction
-                    } else {
-                        null
-                    }
-                val undoablePostSaveTxn = (lastSavedDisplay as? LastSavedDisplay.TransactionSaved)?.transaction
-
                 when {
                     validationErrorRes != null -> {
                         Text(
@@ -334,39 +318,6 @@ fun AmountDisplay(
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    postSaveSubline != null -> {
-                        PostSaveFeedbackSubline(
-                            savedText = postSaveSubline.asString(),
-                            undoTransaction = undoablePostSaveTxn,
-                            onUndo = { tx ->
-                                haptic.perform(AppHapticType.UNDO)
-                                onUndoLastTransaction(tx)
-                            },
-                        )
-                    }
-
-                    lockedSessionTxn != null -> {
-                        val absMoney = Money(abs(lockedSessionTxn.amount.amountVnd))
-                        val lockedPrefix =
-                            when (lockedSessionTxn.type) {
-                                TransactionType.EXPENSE -> "−"
-                                TransactionType.INCOME -> "+"
-                                TransactionType.ADJUSTMENT -> if (lockedSessionTxn.amount.isPositive) "+" else "−"
-                            }
-                        PostSaveFeedbackSubline(
-                            savedText =
-                                stringResource(
-                                    R.string.entry_subline_saved_format,
-                                    lockedPrefix + MoneyFormatter.formatFull(absMoney),
-                                ),
-                            undoTransaction = lockedSessionTxn,
-                            onUndo = { tx ->
-                                haptic.perform(AppHapticType.UNDO)
-                                onUndoLastTransaction(tx)
-                            },
                         )
                     }
 
@@ -437,46 +388,6 @@ fun AmountDisplay(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun PostSaveFeedbackSubline(
-    savedText: String,
-    undoTransaction: Transaction?,
-    onUndo: (Transaction) -> Unit,
-) {
-    val semanticColors = LocalSemanticColors.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = savedText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (undoTransaction != null) {
-            Text(
-                text = " · ",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.entry_subline_undo),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = semanticColors.accentBlue,
-                maxLines = 1,
-                modifier =
-                    Modifier
-                        .clickable(role = Role.Button) { onUndo(undoTransaction) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-            )
         }
     }
 }

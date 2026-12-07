@@ -1,11 +1,9 @@
 package com.magicpocket.app.feature.entry
 
 import androidx.compose.runtime.Immutable
-import com.magicpocket.app.ui.components.LastSavedDisplay
 import com.magicpocket.app.ui.components.UiText
 import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.PocketWithBalance
-import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
 import com.magicpocket.domain.parser.KeypadToken
@@ -36,8 +34,6 @@ data class EntryUiState(
     val note: String = "",
     val activePockets: List<PocketWithBalance> = emptyList(),
     val recentNotes: List<String> = emptyList(),
-    val lastSavedDisplay: LastSavedDisplay = LastSavedDisplay.EmptyToday,
-    val postSaveSubline: UiText? = null,
     val showFirstRunPlaceholder: Boolean = false,
     val isSaving: Boolean = false,
     val saveError: UiText? = null,
@@ -100,14 +96,6 @@ sealed interface EntryEvent {
 
     data object RetrySave : EntryEvent
 
-    data class UndoLastTransaction(
-        val transaction: Transaction,
-    ) : EntryEvent
-
-    data class EditLastTransaction(
-        val transactionId: Long,
-    ) : EntryEvent
-
     data object CancelEdit : EntryEvent
 }
 
@@ -121,8 +109,4 @@ sealed interface EntryEffect {
     ) : EntryEffect
 
     data object NavigateBackAfterEdit : EntryEffect
-
-    data class NavigateToEditTransaction(
-        val transactionId: Long,
-    ) : EntryEffect
 }

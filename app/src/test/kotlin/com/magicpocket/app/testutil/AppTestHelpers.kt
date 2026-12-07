@@ -247,6 +247,29 @@ class FakeAppTransactionRepository : TransactionRepository {
             )
         }
 
+    override fun observePocketAllTimeSummaries(): Flow<List<PocketMonthlySummary>> =
+        items.map { list ->
+            val incomeByPocket = LinkedHashMap<Long, Long>()
+            val expenseByPocket = LinkedHashMap<Long, Long>()
+            val pocketIds = LinkedHashSet<Long>()
+            for (tx in list) {
+                if (tx.type == TransactionType.INCOME) {
+                    pocketIds.add(tx.pocketId)
+                    incomeByPocket[tx.pocketId] = (incomeByPocket[tx.pocketId] ?: 0L) + tx.amount.amountVnd
+                } else if (tx.type == TransactionType.EXPENSE) {
+                    pocketIds.add(tx.pocketId)
+                    expenseByPocket[tx.pocketId] = (expenseByPocket[tx.pocketId] ?: 0L) + tx.amount.amountVnd
+                }
+            }
+            pocketIds.map { id ->
+                PocketMonthlySummary(
+                    pocketId = id,
+                    incomeTotal = Money(incomeByPocket[id] ?: 0L),
+                    expenseTotal = Money(expenseByPocket[id] ?: 0L),
+                )
+            }
+        }
+
     override fun observeFiltered(
         filter: TransactionFilter,
         limit: Int,

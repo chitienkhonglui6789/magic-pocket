@@ -70,6 +70,9 @@ class TransactionRepositoryImpl(
             )
         }
 
+    override fun observePocketAllTimeSummaries(): Flow<List<PocketMonthlySummary>> =
+        transactionDao.observePocketAllTimeTotals().map(::mapPocketMonthlySummaries)
+
     override fun observeFiltered(
         filter: TransactionFilter,
         limit: Int,

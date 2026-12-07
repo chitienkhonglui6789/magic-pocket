@@ -35,6 +35,8 @@ interface TransactionRepository {
         endMillis: Long,
     ): Flow<PocketMonthlySummary>
 
+    fun observePocketAllTimeSummaries(): Flow<List<PocketMonthlySummary>>
+
     fun observeFiltered(
         filter: TransactionFilter,
         limit: Int,

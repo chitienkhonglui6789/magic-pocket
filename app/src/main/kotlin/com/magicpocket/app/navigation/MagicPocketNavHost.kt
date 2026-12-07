@@ -244,11 +244,6 @@ fun MagicPocketNavHost(
                         }
                     },
                     onNavigateBack = { navController.popBackStack() },
-                    onEditTransaction = { txId ->
-                        if (!isQuickAddLockedMode) {
-                            navController.navigate(EntryRoute(editTransactionId = txId))
-                        }
-                    },
                 )
             }
 

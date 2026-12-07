@@ -75,6 +75,16 @@ interface TransactionDao {
         endMillis: Long,
     ): Flow<List<PocketTypeTotalRow>>
 
+    @Query(
+        """
+        SELECT pocketId, type, COALESCE(SUM(amount), 0) AS total
+        FROM txn
+        WHERE type IN ('INCOME', 'EXPENSE')
+        GROUP BY pocketId, type
+        """,
+    )
+    fun observePocketAllTimeTotals(): Flow<List<PocketTypeTotalRow>>
+
     @RawQuery(observedEntities = [TransactionEntity::class])
     fun observeFiltered(query: SupportSQLiteQuery): Flow<List<TransactionEntity>>
 
