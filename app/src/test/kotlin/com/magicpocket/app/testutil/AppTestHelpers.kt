@@ -12,7 +12,6 @@ import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.ConflictError
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.Pocket
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.PocketMonthlySummary
 import com.magicpocket.domain.model.PocketWithBalance
 import com.magicpocket.domain.model.Transaction
@@ -546,7 +545,6 @@ object AppTestFixtures {
         Pocket(
             id = 1L,
             name = "Tiền mặt",
-            kind = PocketKind.CASH,
             initialBalance = Money(1_000_000L),
             sortOrder = 0,
             isArchived = false,
@@ -557,7 +555,6 @@ object AppTestFixtures {
         Pocket(
             id = 2L,
             name = "Ngân hàng",
-            kind = PocketKind.BANK,
             initialBalance = Money(5_000_000L),
             sortOrder = 1,
             isArchived = false,
@@ -568,7 +565,6 @@ object AppTestFixtures {
         Pocket(
             id = 3L,
             name = "Ví cũ",
-            kind = PocketKind.EWALLET,
             initialBalance = Money(200_000L),
             sortOrder = 2,
             isArchived = true,

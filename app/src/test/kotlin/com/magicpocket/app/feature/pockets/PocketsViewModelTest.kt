@@ -11,7 +11,6 @@ import com.magicpocket.app.testutil.FakeWidgetRefreshHook
 import com.magicpocket.app.testutil.MainDispatcherRule
 import com.magicpocket.app.ui.components.UiText
 import com.magicpocket.domain.model.Money
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.usecase.AddTransaction
 import com.magicpocket.domain.usecase.DeleteTransaction
@@ -150,7 +149,7 @@ class PocketsViewModelTest {
             // Add new pocket
             vm.onEvent(PocketsEvent.OpenAddDialog)
             assertTrue(vm.uiState.value.showEditorDialog)
-            vm.onEvent(PocketsEvent.SavePocket("Ví MoMo", PocketKind.EWALLET, 250_000L))
+            vm.onEvent(PocketsEvent.SavePocket("Ví MoMo", 250_000L))
             runCurrent()
 
             assertFalse(vm.uiState.value.showEditorDialog)
@@ -164,7 +163,7 @@ class PocketsViewModelTest {
             // Invalid blank name emits ShowMessage and keeps dialog open
             vm.onEvent(PocketsEvent.OpenAddDialog)
             vm.effects.test {
-                vm.onEvent(PocketsEvent.SavePocket("   ", PocketKind.CASH, 0L))
+                vm.onEvent(PocketsEvent.SavePocket("   ", 0L))
                 runCurrent()
                 assertTrue(awaitItem() is PocketsEffect.ShowMessage)
                 assertTrue(vm.uiState.value.showEditorDialog)
@@ -174,7 +173,7 @@ class PocketsViewModelTest {
 
             // Edit pocket
             vm.onEvent(PocketsEvent.OpenEditDialog(momo))
-            vm.onEvent(PocketsEvent.SavePocket("MoMo Chính", PocketKind.EWALLET, 300_000L))
+            vm.onEvent(PocketsEvent.SavePocket("MoMo Chính", 300_000L))
             runCurrent()
             assertEquals(
                 "MoMo Chính",

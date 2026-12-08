@@ -127,7 +127,7 @@ object MoneyFormatter {
         return parts.joinToString(" ")
     }
 
-    private fun formatThousandsDots(absVal: Long): String {
+    fun formatThousandsDots(absVal: Long): String {
         val raw = absVal.toString()
         val sb = StringBuilder(raw.length + raw.length / 3)
         var count = 0

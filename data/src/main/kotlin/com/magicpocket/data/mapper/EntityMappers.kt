@@ -5,7 +5,6 @@ import com.magicpocket.data.db.entity.PocketEntity
 import com.magicpocket.data.db.entity.TransactionEntity
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.Pocket
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.PocketWithBalance
 import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
@@ -14,7 +13,6 @@ fun PocketEntity.toDomain(): Pocket =
     Pocket(
         id = id,
         name = name,
-        kind = enumValueOrDefault(kind, PocketKind.OTHER),
         initialBalance = Money(initialBalance),
         sortOrder = sortOrder,
         isArchived = isArchived,
@@ -25,7 +23,6 @@ fun Pocket.toEntity(): PocketEntity =
     PocketEntity(
         id = id,
         name = name,
-        kind = kind.name,
         initialBalance = initialBalance.amountVnd,
         sortOrder = sortOrder,
         isArchived = isArchived,

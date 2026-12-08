@@ -121,7 +121,7 @@ fun PocketSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                painter = painterResource(PocketIcons.drawableForPocket(item.pocket.kind)),
+                                painter = painterResource(R.drawable.ic_pocket_other),
                                 contentDescription = null,
                                 tint =
                                     if (isSelected) {
@@ -137,20 +137,14 @@ fun PocketSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Column(modifier = Modifier.padding(end = 8.dp)) {
-                                    Text(
-                                        text = item.pocket.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = stringResource(PocketIcons.labelForPocketKind(item.pocket.kind)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                Text(
+                                    text = item.pocket.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
                                 if (!hideBalances) {
                                     MoneyText(
                                         money = item.balance,

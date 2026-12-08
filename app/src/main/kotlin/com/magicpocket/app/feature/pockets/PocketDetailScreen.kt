@@ -71,7 +71,6 @@ import com.magicpocket.app.R
 import com.magicpocket.app.ui.components.AppHapticType
 import com.magicpocket.app.ui.components.EmptyState
 import com.magicpocket.app.ui.components.MoneyText
-import com.magicpocket.app.ui.components.PocketIcons
 import com.magicpocket.app.ui.components.asString
 import com.magicpocket.app.ui.components.rememberAppHapticPerformer
 import com.magicpocket.app.ui.theme.CardShape
@@ -428,8 +427,8 @@ fun PocketDetailScreen(
     if (state.showEditorDialog && pocket != null) {
         PocketEditorDialog(
             editingPocket = pocket.pocket,
-            onSave = { name, kind, initialBalance ->
-                viewModel.onEvent(PocketDetailEvent.SavePocket(name, kind, initialBalance))
+            onSave = { name, initialBalance ->
+                viewModel.onEvent(PocketDetailEvent.SavePocket(name, initialBalance))
             },
             onDismiss = { viewModel.onEvent(PocketDetailEvent.CloseEditDialog) },
         )
@@ -488,7 +487,7 @@ private fun PocketSummaryHeaderCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    painter = painterResource(PocketIcons.drawableForPocket(pocket.pocket.kind)),
+                    painter = painterResource(R.drawable.ic_pocket_other),
                     contentDescription = null,
                     tint = semanticColors.accentBlue,
                     modifier = Modifier.size(20.dp),

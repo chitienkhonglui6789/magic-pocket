@@ -149,7 +149,6 @@ class PocketsViewModel(
                         Pocket(
                             id = 0L,
                             name = event.name,
-                            kind = event.kind,
                             initialBalance = Money(event.initialBalanceVnd),
                             sortOrder = nextOrder,
                             isArchived = false,
@@ -160,7 +159,6 @@ class PocketsViewModel(
                     pocketRepository.update(
                         editing.copy(
                             name = event.name,
-                            kind = event.kind,
                             initialBalance = Money(event.initialBalanceVnd),
                         ),
                     )

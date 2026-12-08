@@ -50,7 +50,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -105,8 +104,6 @@ class EntryViewModel(
     private var latestPrefs = AppPreferences()
     private var initializedInputs = false
     private var userTouchedInputs = false
-    private var userToggledUnit = false
-    private var lastObservedPrefsUnit: AmountUnit? = null
 
     init {
         dogfoodTelemetryHook.onEntryScreenOpened()
@@ -123,7 +120,6 @@ class EntryViewModel(
                         latestPrefs = prefs
                     }.map { prefs ->
                         EntryPrefsProjection(
-                            unit = prefs.unit,
                             soundOnSave = prefs.soundOnSave,
                             lastSelectedPocketId = prefs.lastSelectedPocketId,
                             savedEntryCount = prefs.savedEntryCount,
@@ -157,35 +153,10 @@ class EntryViewModel(
                         )
                     }
 
-                val prevObservedUnit = lastObservedPrefsUnit
-                lastObservedPrefsUnit = prefs.unit
-
                 _uiState.update { state ->
-                    val prefsUnitChanged =
-                        initializedInputs &&
-                            prevObservedUnit != null &&
-                            prefs.unit != prevObservedUnit &&
-                            state.unit != prefs.unit
-                    val nextRawAmount =
-                        if (prefsUnitChanged) {
-                            AmountParser.sanitizeOnUnitSwitch(state.rawAmount, prefs.unit)
-                        } else {
-                            state.rawAmount
-                        }
-                    val nextUnit = if (prefsUnitChanged) prefs.unit else state.unit
-                    val nextParsed =
-                        if (prefsUnitChanged) {
-                            AmountParser.parse(nextRawAmount, nextUnit)
-                        } else {
-                            state.parseResult
-                        }
                     state.copy(
-                        unit = nextUnit,
-                        rawAmount = nextRawAmount,
-                        parseResult = nextParsed,
                         activePockets = pockets,
                         selectedPocketId = resolvedPocketId,
-                        showFirstRunPlaceholder = prefs.savedEntryCount == 0 && !state.isEditMode,
                         isQuickAddLockedMode = lockedMode,
                         soundOnSave = prefs.soundOnSave,
                     )
@@ -200,12 +171,6 @@ class EntryViewModel(
                 withContext(ioDispatcher) {
                     val prefs = preferencesRepository.getSnapshot()
                     val pockets = pocketRepository.observeActiveWithBalances().first()
-                    val notes =
-                        if (isQuickAddLockedMode) {
-                            emptyList()
-                        } else {
-                            transactionRepository.getAllNotes(RECENT_NOTES_LIMIT)
-                        }
                     val editTxn = args.editTransactionId?.let { transactionRepository.getById(it) }
                     val archivedPocket =
                         if (editTxn != null && pockets.none { it.pocket.id == editTxn.pocketId }) {
@@ -224,7 +189,6 @@ class EntryViewModel(
                     InitSnapshot(
                         prefs = prefs,
                         pockets = pockets,
-                        notes = notes,
                         editTxn = editTxn,
                         repeatTxn = repeatTxn,
                         archivedEditingPocket = archivedPocket,
@@ -233,13 +197,11 @@ class EntryViewModel(
 
             val prefs = initSnapshot.prefs
             val pockets = initSnapshot.pockets
-            val notes = initSnapshot.notes
             val today = TimeBounds.todayDate(clock)
 
             latestPrefs = prefs
             draftDirtyInStore = prefs.draft != null
 
-            val initialUnit = prefs.unit
             var initialType: TransactionType? = null
             var initialRawAmount = ""
             var initialPocketId = resolveSelectedPocketId(null, pockets, prefs.lastSelectedPocketId)
@@ -262,7 +224,7 @@ class EntryViewModel(
                         isEditMode = true
                         editingId = txn.id
                         initialType = txn.type
-                        initialRawAmount = expressionFromVnd(txn.amount, initialUnit)
+                        initialRawAmount = expressionFromVnd(txn.amount)
                         initialPocketId = txn.pocketId
                         val txnDate = TimeBounds.localDateOf(txn.occurredAtMillis, clock.zoneId())
                         initialDate = txnDate
@@ -278,7 +240,7 @@ class EntryViewModel(
                     val txn = initSnapshot.repeatTxn
                     if (txn != null && txn.type != TransactionType.ADJUSTMENT) {
                         initialType = txn.type
-                        initialRawAmount = expressionFromVnd(txn.amount, initialUnit)
+                        initialRawAmount = expressionFromVnd(txn.amount)
                         initialPocketId = resolveSelectedPocketId(txn.pocketId, pockets, prefs.lastSelectedPocketId)
                         initialDate = today
                         initialNote = txn.note.orEmpty()
@@ -293,7 +255,7 @@ class EntryViewModel(
                             else -> TransactionType.EXPENSE
                         }
                     args.amountVnd?.takeIf { it in 1L..Money.MAX_AMOUNT.amountVnd }?.let { amount ->
-                        initialRawAmount = expressionFromVnd(Money(amount), initialUnit)
+                        initialRawAmount = expressionFromVnd(Money(amount))
                     }
                     args.pocketId?.let { pId ->
                         if (pockets.any { it.pocket.id == pId }) {
@@ -322,7 +284,7 @@ class EntryViewModel(
                             draft.type?.takeIf {
                                 it == TransactionType.EXPENSE || it == TransactionType.INCOME
                             }
-                        initialRawAmount = draft.rawAmount
+                        initialRawAmount = AmountParser.sanitizeOnUnitSwitch(draft.rawAmount, AmountUnit.D)
                         draft.pocketId?.takeIf { id -> pockets.any { it.pocket.id == id } }?.let {
                             initialPocketId = it
                         }
@@ -336,41 +298,16 @@ class EntryViewModel(
                 }
             }
 
-            val parsed = AmountParser.parse(initialRawAmount, initialUnit)
+            val parsed = AmountParser.parse(initialRawAmount, AmountUnit.D)
 
             initializedInputs = true
             _uiState.update { state ->
-                val safeNotes =
-                    if (isQuickAddLockedMode || state.isQuickAddLockedMode) {
-                        emptyList()
-                    } else {
-                        notes
-                    }
                 if (userTouchedInputs) {
                     val keptPocketId = state.selectedPocketId ?: initialPocketId
-                    val shouldApplyInitialUnit = !userToggledUnit && state.unit != initialUnit
-                    val nextUnit = if (shouldApplyInitialUnit) initialUnit else state.unit
-                    val nextRawAmount =
-                        if (shouldApplyInitialUnit) {
-                            AmountParser.sanitizeOnUnitSwitch(state.rawAmount, nextUnit)
-                        } else {
-                            state.rawAmount
-                        }
-                    val nextParsed =
-                        if (shouldApplyInitialUnit) {
-                            AmountParser.parse(nextRawAmount, nextUnit)
-                        } else {
-                            state.parseResult
-                        }
                     state.copy(
-                        unit = nextUnit,
-                        rawAmount = nextRawAmount,
-                        parseResult = nextParsed,
                         activePockets = pockets,
                         archivedEditingPocket = initSnapshot.archivedEditingPocket,
                         selectedPocketId = keptPocketId,
-                        recentNotes = safeNotes,
-                        showFirstRunPlaceholder = prefs.savedEntryCount == 0 && !state.isEditMode,
                         soundOnSave = prefs.soundOnSave,
                     )
                 } else {
@@ -379,7 +316,6 @@ class EntryViewModel(
                         editingTransactionId = editingId,
                         selectedType = initialType,
                         rawAmount = initialRawAmount,
-                        unit = initialUnit,
                         parseResult = parsed,
                         selectedPocketId = initialPocketId,
                         selectedDate = initialDate,
@@ -387,8 +323,6 @@ class EntryViewModel(
                         note = initialNote,
                         activePockets = pockets,
                         archivedEditingPocket = initSnapshot.archivedEditingPocket,
-                        recentNotes = safeNotes,
-                        showFirstRunPlaceholder = prefs.savedEntryCount == 0 && !isEditMode,
                         soundOnSave = prefs.soundOnSave,
                     )
                 }
@@ -404,10 +338,6 @@ class EntryViewModel(
 
             is EntryEvent.OnKeypadToken -> {
                 handleKeypadToken(event.token)
-            }
-
-            EntryEvent.ToggleUnit -> {
-                handleToggleUnit()
             }
 
             is EntryEvent.SelectDate -> {
@@ -511,8 +441,8 @@ class EntryViewModel(
                             saveError = null,
                         )
                     } else {
-                        val nextRaw = AmountParser.appendToken(state.rawAmount, token, state.unit)
-                        val parsed = AmountParser.parse(nextRaw, state.unit)
+                        val nextRaw = AmountParser.appendToken(state.rawAmount, token, AmountUnit.D)
+                        val parsed = AmountParser.parse(nextRaw, AmountUnit.D)
                         state.copy(
                             rawAmount = nextRaw,
                             parseResult = parsed,
@@ -522,8 +452,8 @@ class EntryViewModel(
                 }
 
                 else -> {
-                    val nextRaw = AmountParser.appendToken(state.rawAmount, token, state.unit)
-                    val parsed = AmountParser.parse(nextRaw, state.unit)
+                    val nextRaw = AmountParser.appendToken(state.rawAmount, token, AmountUnit.D)
+                    val parsed = AmountParser.parse(nextRaw, AmountUnit.D)
                     state.copy(
                         rawAmount = nextRaw,
                         parseResult = parsed,
@@ -533,31 +463,6 @@ class EntryViewModel(
             }
         }
         scheduleDraftSave()
-    }
-
-    private fun handleToggleUnit() {
-        userTouchedInputs = true
-        userToggledUnit = true
-        consumePendingResetIfSaving()
-        syncCurrentDay()
-        var targetUnit = AmountUnit.K
-        _uiState.update { state ->
-            targetUnit = if (state.unit == AmountUnit.K) AmountUnit.D else AmountUnit.K
-            val sanitized = AmountParser.sanitizeOnUnitSwitch(state.rawAmount, targetUnit)
-            val parsed = AmountParser.parse(sanitized, targetUnit)
-            state.copy(
-                unit = targetUnit,
-                rawAmount = sanitized,
-                parseResult = parsed,
-                saveError = null,
-            )
-        }
-        scheduleDraftSave()
-        viewModelScope.launch(ioDispatcher + NonCancellable) {
-            preferencesRepository.update { current ->
-                if (current.unit == targetUnit) current else current.copy(unit = targetUnit)
-            }
-        }
     }
 
     private fun handleSelectDate(date: LocalDate) {
@@ -698,9 +603,6 @@ class EntryViewModel(
 
                         launchClearDraftIfNeeded()
                         launchPostSaveSideEffects()
-                        if (!isQuickAddLockedMode) {
-                            launchRefreshRecentNotes()
-                        }
 
                         _effects.emit(EntryEffect.PlaySaveFeedback(state.soundOnSave))
                     }
@@ -806,51 +708,12 @@ class EntryViewModel(
         }
     }
 
-    private fun launchRefreshRecentNotes() {
-        viewModelScope.launch {
-            val updatedNotes =
-                withContext(ioDispatcher) {
-                    if (isQuickAddLockedMode) {
-                        emptyList()
-                    } else {
-                        transactionRepository.getAllNotes(RECENT_NOTES_LIMIT)
-                    }
-                }
-            _uiState.update { current ->
-                val safeNotes =
-                    if (isQuickAddLockedMode || current.isQuickAddLockedMode) {
-                        emptyList()
-                    } else {
-                        updatedNotes
-                    }
-                current.copy(recentNotes = safeNotes)
-            }
-        }
-    }
-
     fun setQuickAddLockedMode(locked: Boolean) {
         if (isQuickAddLockedMode == locked) return
         isQuickAddLockedMode = locked
         lockedModeFlow.value = locked
         _uiState.update { current ->
-            current.copy(
-                isQuickAddLockedMode = locked,
-                recentNotes = if (locked) emptyList() else current.recentNotes,
-            )
-        }
-        if (!locked) {
-            viewModelScope.launch {
-                val notes = withContext(ioDispatcher) { transactionRepository.getAllNotes(RECENT_NOTES_LIMIT) }
-                _uiState.update { current ->
-                    val safeNotes =
-                        if (isQuickAddLockedMode || current.isQuickAddLockedMode) {
-                            emptyList()
-                        } else {
-                            notes
-                        }
-                    current.copy(recentNotes = safeNotes)
-                }
-            }
+            current.copy(isQuickAddLockedMode = locked)
         }
     }
 
@@ -888,28 +751,12 @@ class EntryViewModel(
             args.dateEpochDay != null ||
             args.note != null
 
-    private fun expressionFromVnd(
-        money: Money,
-        unit: AmountUnit,
-    ): String {
+    private fun expressionFromVnd(money: Money): String {
         val absVnd = abs(money.amountVnd)
-        if (absVnd == 0L) return ""
-        return when (unit) {
-            AmountUnit.K -> {
-                BigDecimal(absVnd)
-                    .divide(BigDecimal(1_000L))
-                    .stripTrailingZeros()
-                    .toPlainString()
-            }
-
-            AmountUnit.D -> {
-                absVnd.toString()
-            }
-        }
+        return if (absVnd == 0L) "" else absVnd.toString()
     }
 
     private data class EntryPrefsProjection(
-        val unit: AmountUnit,
         val soundOnSave: Boolean,
         val lastSelectedPocketId: Long?,
         val savedEntryCount: Int,
@@ -924,14 +771,12 @@ class EntryViewModel(
     private data class InitSnapshot(
         val prefs: AppPreferences,
         val pockets: List<PocketWithBalance>,
-        val notes: List<String>,
         val editTxn: Transaction?,
         val repeatTxn: Transaction?,
         val archivedEditingPocket: PocketWithBalance? = null,
     )
 
     companion object {
-        private const val RECENT_NOTES_LIMIT = 15
         private const val DRAFT_TTL_MILLIS = 10L * 60L * 1000L
         private const val DRAFT_SAVE_DEBOUNCE_MS = 400L
     }

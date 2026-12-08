@@ -94,12 +94,6 @@ class SettingsViewModel(
 
     fun onEvent(event: SettingsEvent) {
         when (event) {
-            is SettingsEvent.SetUnit -> {
-                viewModelScope.launch {
-                    preferencesRepository.update { it.copy(unit = event.unit) }
-                }
-            }
-
             is SettingsEvent.SetHapticsEnabled -> {
                 viewModelScope.launch {
                     preferencesRepository.update { it.copy(hapticsEnabled = event.enabled) }
@@ -109,6 +103,12 @@ class SettingsViewModel(
             is SettingsEvent.SetSoundOnSave -> {
                 viewModelScope.launch {
                     preferencesRepository.update { it.copy(soundOnSave = event.enabled) }
+                }
+            }
+
+            is SettingsEvent.SetDarkModeEnabled -> {
+                viewModelScope.launch {
+                    preferencesRepository.update { it.copy(darkModeEnabled = event.enabled) }
                 }
             }
 

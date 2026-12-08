@@ -2,7 +2,6 @@ package com.magicpocket.app.feature.entry
 
 import androidx.compose.runtime.Immutable
 import com.magicpocket.app.ui.components.UiText
-import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.PocketWithBalance
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.AmountParseResult
@@ -26,15 +25,12 @@ data class EntryUiState(
     val editingTransactionId: Long? = null,
     val selectedType: TransactionType? = null,
     val rawAmount: String = "",
-    val unit: AmountUnit = AmountUnit.K,
     val parseResult: AmountParseResult = AmountParseResult.Empty,
     val selectedPocketId: Long? = null,
     val selectedDate: LocalDate = LocalDate.now(),
     val todayDate: LocalDate = LocalDate.now(),
     val note: String = "",
     val activePockets: List<PocketWithBalance> = emptyList(),
-    val recentNotes: List<String> = emptyList(),
-    val showFirstRunPlaceholder: Boolean = false,
     val isSaving: Boolean = false,
     val saveError: UiText? = null,
     val soundOnSave: Boolean = false,
@@ -67,8 +63,6 @@ sealed interface EntryEvent {
     data class OnKeypadToken(
         val token: KeypadToken,
     ) : EntryEvent
-
-    data object ToggleUnit : EntryEvent
 
     data class SelectDate(
         val date: LocalDate,

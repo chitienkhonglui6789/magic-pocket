@@ -1,9 +1,11 @@
 package com.magicpocket.app
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -137,9 +139,26 @@ class MainActivity : FragmentActivity() {
             val isLocked by container.appLockController.isLocked.collectAsStateWithLifecycle()
             val prefs = prefsOrNull ?: initialPrefs
 
+            val darkTheme = prefs?.darkModeEnabled ?: false
+            LaunchedEffect(darkTheme) {
+                val barStyle =
+                    if (darkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+            }
+
             ReportDrawnWhen { initialPrefsLoaded && prefs != null }
 
-            MagicPocketTheme(hapticsEnabled = prefs?.hapticsEnabled ?: true) {
+            MagicPocketTheme(
+                darkTheme = darkTheme,
+                hapticsEnabled = prefs?.hapticsEnabled ?: true,
+            ) {
                 if (!initialPrefsLoaded || prefs == null) {
                     Box(
                         modifier =

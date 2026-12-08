@@ -265,6 +265,50 @@ class SchemaMigrationTest {
         }
     }
 
+    @Test
+    fun `migration 2 to 3 drops kind column from pocket and preserves all rows`() {
+        val dbFile = tempDir.newFile("migration-2-to-3.db")
+        val helper =
+            MigrationTestHelper(
+                instrumentation = InstrumentationRegistry.getInstrumentation(),
+                file = dbFile,
+                driver = AndroidSQLiteDriver(),
+                databaseClass = MagicPocketDatabase::class,
+            )
+
+        helper.createDatabase(2).use { conn ->
+            conn.exec(
+                "INSERT INTO pocket (id, name, kind, initialBalance, sortOrder, isArchived, createdAt) " +
+                    "VALUES (1, 'Tiền mặt', 'CASH', 1000000, 0, 0, 1000)",
+            )
+            conn.exec(
+                "INSERT INTO pocket (id, name, kind, initialBalance, sortOrder, isArchived, createdAt) " +
+                    "VALUES (2, 'Ngân hàng', 'BANK', 5000000, 1, 1, 2000)",
+            )
+            conn.exec(
+                "INSERT INTO txn (id, type, amount, pocketId, note, occurredAt, createdAt, updatedAt) " +
+                    "VALUES (1, 'EXPENSE', 50000, 1, 'cà phê', 3000, 3000, 3000)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(3, listOf(MIGRATION_2_3)).use { v3Conn ->
+            val pocketColumns = mutableListOf<String>()
+            v3Conn.prepare("PRAGMA table_info(pocket)").use { stmt ->
+                while (stmt.step()) {
+                    pocketColumns += stmt.getText(1)
+                }
+            }
+            assertFalse(pocketColumns.contains("kind"))
+            assertEquals(
+                listOf("id", "name", "initialBalance", "sortOrder", "isArchived", "createdAt"),
+                pocketColumns,
+            )
+
+            assertEquals(950_000L, computeV2PocketBalance(v3Conn, pocketId = 1L))
+            assertEquals(5_000_000L, computeV2PocketBalance(v3Conn, pocketId = 2L))
+        }
+    }
+
     private fun computeV1PocketBalance(
         conn: SQLiteConnection,
         pocketId: Long,

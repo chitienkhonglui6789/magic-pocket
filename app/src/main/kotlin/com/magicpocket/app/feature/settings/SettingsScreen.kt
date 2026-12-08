@@ -25,8 +25,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,8 +69,6 @@ import com.magicpocket.app.ui.components.openNotificationSettings
 import com.magicpocket.app.ui.theme.CardShape
 import com.magicpocket.app.ui.theme.CtaShape
 import com.magicpocket.app.ui.theme.LocalSemanticColors
-import com.magicpocket.app.ui.theme.PillShape
-import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.ReminderStatus
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -212,16 +208,6 @@ fun SettingsScreen(
                     border = BorderStroke(1.dp, semanticColors.hairlineBorder),
                 ) {
                     Column {
-                        SettingsUnitSelectorRow(
-                            selectedUnit = prefs.unit,
-                            onSelectUnit = { unit ->
-                                viewModel.onEvent(SettingsEvent.SetUnit(unit))
-                            },
-                        )
-                        HorizontalDivider(
-                            color = semanticColors.hairlineBorder,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_haptics_title),
                             subtitle = stringResource(R.string.settings_haptics_subtitle),
@@ -240,6 +226,18 @@ fun SettingsScreen(
                             checked = prefs.soundOnSave,
                             onCheckedChange = {
                                 viewModel.onEvent(SettingsEvent.SetSoundOnSave(it))
+                            },
+                        )
+                        HorizontalDivider(
+                            color = semanticColors.hairlineBorder,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.settings_dark_mode_title),
+                            subtitle = stringResource(R.string.settings_dark_mode_subtitle),
+                            checked = prefs.darkModeEnabled,
+                            onCheckedChange = {
+                                viewModel.onEvent(SettingsEvent.SetDarkModeEnabled(it))
                             },
                         )
                     }
@@ -536,64 +534,6 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SettingsUnitSelectorRow(
-    selectedUnit: AmountUnit,
-    onSelectUnit: (AmountUnit) -> Unit,
-) {
-    val semanticColors = LocalSemanticColors.current
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.settings_unit_title),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val options =
-                listOf(
-                    AmountUnit.K to R.string.settings_unit_k,
-                    AmountUnit.D to R.string.settings_unit_d,
-                )
-            options.forEach { (unit, labelRes) ->
-                val isSelected = selectedUnit == unit
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectUnit(unit) },
-                    label = { Text(stringResource(labelRes)) },
-                    shape = PillShape,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedContainerColor = semanticColors.accentBlueTint,
-                            selectedLabelColor = semanticColors.accentBlue,
-                        ),
-                    border =
-                        FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = semanticColors.hairlineBorder,
-                            selectedBorderColor = semanticColors.accentBlueBorder,
-                            borderWidth = 1.dp,
-                            selectedBorderWidth = 1.dp,
-                        ),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun SectionHeader(title: String) {
     val semanticColors = LocalSemanticColors.current
@@ -687,7 +627,7 @@ private fun SettingsSwitchRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsTimePickerDialog(
     title: String,

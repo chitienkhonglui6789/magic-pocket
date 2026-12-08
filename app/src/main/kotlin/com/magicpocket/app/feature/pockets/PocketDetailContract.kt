@@ -3,7 +3,6 @@ package com.magicpocket.app.feature.pockets
 import androidx.compose.runtime.Immutable
 import com.magicpocket.app.ui.components.UiText
 import com.magicpocket.domain.model.Money
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.PocketWithBalance
 import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionType
@@ -95,7 +94,6 @@ sealed interface PocketDetailEvent {
 
     data class SavePocket(
         val name: String,
-        val kind: PocketKind,
         val initialBalanceVnd: Long,
     ) : PocketDetailEvent
 

@@ -3,6 +3,8 @@ package com.magicpocket.app.feature.entry
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,8 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,13 +25,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -54,6 +51,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magicpocket.app.R
 import com.magicpocket.app.ui.components.AmountDisplay
@@ -69,7 +69,6 @@ import com.magicpocket.app.ui.components.AmountKeypad
 import com.magicpocket.app.ui.components.AppHapticType
 import com.magicpocket.app.ui.components.DateChipsRow
 import com.magicpocket.app.ui.components.FormatHelpers
-import com.magicpocket.app.ui.components.PocketIcons
 import com.magicpocket.app.ui.components.PocketSheet
 import com.magicpocket.app.ui.components.SaveSoundPlayer
 import com.magicpocket.app.ui.components.UiText
@@ -79,7 +78,6 @@ import com.magicpocket.app.ui.theme.CardShape
 import com.magicpocket.app.ui.theme.CtaShape
 import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.app.ui.theme.PillShape
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.KeypadToken
 import com.magicpocket.domain.parser.NoteNormalizer
@@ -101,7 +99,6 @@ fun EntryScreen(
     val haptic = rememberAppHapticPerformer()
 
     val onCancelEdit = remember(viewModel) { { viewModel.onEvent(EntryEvent.CancelEdit) } }
-    val onToggleUnit = remember(viewModel) { { viewModel.onEvent(EntryEvent.ToggleUnit) } }
     val onPickPocket = remember(viewModel) { { viewModel.onEvent(EntryEvent.OpenPocketSheet) } }
     val onToggleDate = remember(viewModel) { { viewModel.onEvent(EntryEvent.ToggleDateChips) } }
     val onOpenNote = remember(viewModel) { { viewModel.onEvent(EntryEvent.OpenNoteSheet) } }
@@ -168,7 +165,6 @@ fun EntryScreen(
                         isEditMode = state.isEditMode,
                         isQuickAddLockedMode = state.isQuickAddLockedMode,
                         selectedPocketName = selectedPocket?.pocket?.name.orEmpty(),
-                        selectedPocketKind = selectedPocket?.pocket?.kind ?: PocketKind.CASH,
                         onOpenPocket = onPickPocket,
                         onOpenSettings = onOpenSettings,
                         onCancelEdit = onCancelEdit,
@@ -219,9 +215,6 @@ fun EntryScreen(
                         rawAmount = state.rawAmount,
                         parseResult = state.parseResult,
                         selectedType = state.selectedType,
-                        unit = state.unit,
-                        showFirstRunPlaceholder = state.showFirstRunPlaceholder,
-                        onToggleUnit = onToggleUnit,
                         saveSuccessNonce = state.saveSuccessNonce,
                         lastSavedAnimationText = state.lastSavedAnimationText,
                     )
@@ -292,7 +285,6 @@ fun EntryScreen(
         // 4. 4x4 AmountKeypad pinned at bottom
         AmountKeypad(
             selectedType = state.selectedType,
-            unit = state.unit,
             saveEnabled = state.canSave,
             isSaving = state.isSaving,
             onToken = onKeypadToken,
@@ -315,9 +307,8 @@ fun EntryScreen(
     }
 
     if (state.showNoteSheet) {
-        NoteEditorSheet(
+        NoteEditorDialog(
             initialNote = state.note,
-            recentNotes = state.recentNotes,
             onConfirm = { note ->
                 viewModel.onEvent(EntryEvent.UpdateNote(note))
                 viewModel.onEvent(EntryEvent.CloseNoteSheet)
@@ -332,7 +323,6 @@ private fun EntryHeaderRow(
     isEditMode: Boolean,
     isQuickAddLockedMode: Boolean,
     selectedPocketName: String,
-    selectedPocketKind: PocketKind,
     onOpenPocket: () -> Unit,
     onOpenSettings: () -> Unit,
     onCancelEdit: () -> Unit,
@@ -359,7 +349,6 @@ private fun EntryHeaderRow(
             }
             HeaderPocketSelector(
                 pocketName = selectedPocketName,
-                pocketKind = selectedPocketKind,
                 onClick = onOpenPocket,
                 modifier = Modifier.weight(1f),
             )
@@ -388,7 +377,6 @@ private fun EntryHeaderRow(
         ) {
             HeaderPocketSelector(
                 pocketName = selectedPocketName,
-                pocketKind = selectedPocketKind,
                 onClick = onOpenPocket,
                 modifier = Modifier.weight(1f),
             )
@@ -412,7 +400,6 @@ private fun EntryHeaderRow(
 @Composable
 private fun HeaderPocketSelector(
     pocketName: String,
-    pocketKind: PocketKind,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -439,7 +426,7 @@ private fun HeaderPocketSelector(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                painter = painterResource(PocketIcons.drawableForPocket(pocketKind)),
+                painter = painterResource(R.drawable.ic_pocket_other),
                 contentDescription = null,
                 tint = semanticColors.accentBlue,
                 modifier = Modifier.size(18.dp),
@@ -624,128 +611,118 @@ private fun ContextPillsRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteEditorSheet(
+private fun NoteEditorDialog(
     initialNote: String,
-    recentNotes: List<String>,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val semanticColors = LocalSemanticColors.current
     var noteDraft by remember(initialNote) { mutableStateOf(initialNote) }
     val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val outerInteraction = remember { MutableInteractionSource() }
+    val cardInteraction = remember { MutableInteractionSource() }
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+        keyboardController?.show()
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Column(
+        Box(
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxSize()
+                    .statusBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .clickable(
+                        interactionSource = outerInteraction,
+                        indication = null,
+                        onClick = onDismiss,
+                    ).padding(horizontal = 20.dp)
+                    .padding(top = 48.dp, bottom = 16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Surface(
+                shape = CardShape,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = cardInteraction,
+                            indication = null,
+                            onClick = {},
+                        ),
             ) {
-                Text(
-                    text = stringResource(R.string.note_sheet_title),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (noteDraft.isNotEmpty()) {
-                    TextButton(
-                        onClick = { noteDraft = "" },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = stringResource(R.string.note_clear),
-                            color = semanticColors.accentBlue,
+                            text = stringResource(R.string.note_sheet_title),
+                            style = MaterialTheme.typography.titleLarge,
                         )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = noteDraft,
-                onValueChange = { next -> noteDraft = next.take(NoteNormalizer.MAX_NOTE_LENGTH) },
-                placeholder = { Text(stringResource(R.string.note_input_hint)) },
-                singleLine = true,
-                shape = CardShape,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onConfirm(noteDraft) }),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-            )
-
-            if (recentNotes.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.note_suggestions_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(recentNotes, key = { it }) { suggestion ->
-                        FilterChip(
-                            selected = noteDraft == suggestion,
-                            onClick = { noteDraft = suggestion },
-                            shape = PillShape,
-                            colors =
-                                FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = semanticColors.accentBlueTint,
-                                    selectedLabelColor = semanticColors.accentBlue,
-                                ),
-                            border =
-                                FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = noteDraft == suggestion,
-                                    borderColor = semanticColors.hairlineBorder,
-                                    selectedBorderColor = semanticColors.accentBlueBorder,
-                                ),
-                            label = {
+                        if (noteDraft.isNotEmpty()) {
+                            TextButton(
+                                onClick = { noteDraft = "" },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
                                 Text(
-                                    text = suggestion,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = stringResource(R.string.note_clear),
+                                    color = semanticColors.accentBlue,
                                 )
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { next -> noteDraft = next.take(NoteNormalizer.MAX_NOTE_LENGTH) },
+                        placeholder = { Text(stringResource(R.string.note_input_hint)) },
+                        singleLine = true,
+                        shape = CardShape,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onConfirm(noteDraft) }),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester),
+                    )
+
+                    Button(
+                        onClick = { onConfirm(noteDraft) },
+                        shape = CtaShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = semanticColors.ctaContainer,
+                                contentColor = semanticColors.ctaContent,
+                            ),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 50.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.note_done),
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
-            }
-
-            Button(
-                onClick = { onConfirm(noteDraft) },
-                shape = CtaShape,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = semanticColors.ctaContainer,
-                        contentColor = semanticColors.ctaContent,
-                    ),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 50.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.note_done),
-                    fontWeight = FontWeight.SemiBold,
-                )
             }
         }
     }

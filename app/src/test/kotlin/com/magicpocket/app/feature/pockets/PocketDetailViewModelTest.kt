@@ -9,7 +9,6 @@ import com.magicpocket.app.testutil.FakeAppTransactionRepository
 import com.magicpocket.app.testutil.FakeWidgetRefreshHook
 import com.magicpocket.app.testutil.MainDispatcherRule
 import com.magicpocket.domain.model.Money
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.usecase.AddTransaction
 import com.magicpocket.domain.usecase.DeleteTransaction
@@ -337,7 +336,7 @@ class PocketDetailViewModelTest {
 
             unusedPocketVm.onEvent(PocketDetailEvent.OpenEditDialog)
             assertTrue(unusedPocketVm.uiState.value.showEditorDialog)
-            unusedPocketVm.onEvent(PocketDetailEvent.SavePocket("Ngân hàng mới", PocketKind.BANK, 4_000_000L))
+            unusedPocketVm.onEvent(PocketDetailEvent.SavePocket("Ngân hàng mới", 4_000_000L))
             runCurrent()
             assertEquals(
                 "Ngân hàng mới",

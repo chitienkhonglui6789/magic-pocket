@@ -3,7 +3,6 @@ package com.magicpocket.app.feature.settings
 import com.magicpocket.app.ui.components.UiText
 import com.magicpocket.data.backup.EncryptedBackupEnvelopeV1
 import com.magicpocket.data.backup.PreparedRestore
-import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.AppErrorLogEntry
 import com.magicpocket.domain.model.AppPreferences
 
@@ -27,15 +26,15 @@ data class SettingsUiState(
 )
 
 sealed interface SettingsEvent {
-    data class SetUnit(
-        val unit: AmountUnit,
-    ) : SettingsEvent
-
     data class SetHapticsEnabled(
         val enabled: Boolean,
     ) : SettingsEvent
 
     data class SetSoundOnSave(
+        val enabled: Boolean,
+    ) : SettingsEvent
+
+    data class SetDarkModeEnabled(
         val enabled: Boolean,
     ) : SettingsEvent
 

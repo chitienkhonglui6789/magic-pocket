@@ -42,6 +42,7 @@ data class AppPreferences(
     val reminderStoppedNoticePending: Boolean = false,
     val soundOnSave: Boolean = false,
     val hapticsEnabled: Boolean = true,
+    val darkModeEnabled: Boolean = false,
     val lockEnabled: Boolean = false,
     val lockTimeoutSec: Int = 30,
     val pinHash: String? = null,

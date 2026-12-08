@@ -340,7 +340,6 @@ class PocketDetailViewModel(
                     pocketRepository.update(
                         existing.copy(
                             name = event.name,
-                            kind = event.kind,
                             initialBalance = Money(event.initialBalanceVnd),
                         ),
                     )

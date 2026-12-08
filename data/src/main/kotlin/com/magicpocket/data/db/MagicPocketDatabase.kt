@@ -24,7 +24,7 @@ abstract class MagicPocketDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val DATABASE_NAME = "magic_pocket.db"
 
         fun create(
@@ -36,7 +36,7 @@ abstract class MagicPocketDatabase : RoomDatabase() {
                     context.applicationContext,
                     MagicPocketDatabase::class.java,
                     DATABASE_NAME,
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(DatabaseCallback(clock))
                 .build()
 

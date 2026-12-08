@@ -14,7 +14,6 @@ import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.BackupError
 import com.magicpocket.domain.model.EntryDraft
 import com.magicpocket.domain.model.Money
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -96,7 +95,6 @@ class BackupAndRestoreTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Ngân hàng",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 3_000_000L,
                         sortOrder = 1,
                         isArchived = false,
@@ -133,7 +131,7 @@ class BackupAndRestoreTest {
             val exportedJson = output.toString(Charsets.UTF_8.name())
 
             assertTrue(exportedJson.contains("\"version\":2"))
-            assertTrue(exportedJson.contains("\"schemaVersion\":2"))
+            assertTrue(exportedJson.contains("\"schemaVersion\":3"))
             assertFalse(exportedJson.contains("secret-hash"))
             assertFalse(exportedJson.contains("secret-salt"))
             assertFalse(exportedJson.contains("lockEnabled"))
@@ -153,7 +151,6 @@ class BackupAndRestoreTest {
             database.pocketDao().insert(
                 PocketEntity(
                     name = "Temp",
-                    kind = PocketKind.OTHER.name,
                     initialBalance = 0L,
                     sortOrder = 9,
                     isArchived = false,
@@ -206,8 +203,8 @@ class BackupAndRestoreTest {
                 BackupDataV1(
                     pockets =
                         listOf(
-                            BackupPocketDto(1L, "Tiền mặt", PocketKind.CASH.name, 1_000_000L, 0, false, now),
-                            BackupPocketDto(2L, "Ngân hàng", PocketKind.BANK.name, 5_000_000L, 1, false, now),
+                            BackupPocketDto(1L, "Tiền mặt", 1_000_000L, 0, false, now),
+                            BackupPocketDto(2L, "Ngân hàng", 5_000_000L, 1, false, now),
                         ),
                     categories =
                         listOf(
@@ -295,7 +292,7 @@ class BackupAndRestoreTest {
             val wrongVersion = validJson.replace("\"version\":2", "\"version\":9")
             assertBackupError(wrongVersion, BackupError.UNSUPPORTED_VERSION)
 
-            val schemaTooNew = validJson.replace("\"schemaVersion\":2", "\"schemaVersion\":99")
+            val schemaTooNew = validJson.replace("\"schemaVersion\":3", "\"schemaVersion\":99")
             assertBackupError(schemaTooNew, BackupError.SCHEMA_TOO_NEW)
 
             val tamperedChecksum = validJson.replace("Tiền mặt", "Tiền giấy")
@@ -389,7 +386,7 @@ class BackupAndRestoreTest {
             // v1 semantic check: same-pocket transfer rejected
             val v1BadData =
                 BackupDataV1(
-                    pockets = listOf(BackupPocketDto(1L, "Tiền mặt", PocketKind.CASH.name, 0L, 0, false, 1000L)),
+                    pockets = listOf(BackupPocketDto(1L, "Tiền mặt", 0L, 0, false, 1000L)),
                     transactions =
                         listOf(
                             BackupTransactionDto(1L, "TRANSFER", 10_000L, null, 1L, 1L, null, 1000L, 1000L, 1000L),
@@ -486,7 +483,6 @@ class BackupAndRestoreTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Ngân hàng",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 10_000_000L,
                         sortOrder = 1,
                         isArchived = false,
@@ -628,8 +624,8 @@ class BackupAndRestoreTest {
                 BackupDataV1(
                     pockets =
                         listOf(
-                            BackupPocketDto(1L, "Tiền mặt", PocketKind.CASH.name, 500_000L, 0, false, now),
-                            BackupPocketDto(2L, "Ngân hàng", PocketKind.BANK.name, 2_000_000L, 1, false, now),
+                            BackupPocketDto(1L, "Tiền mặt", 500_000L, 0, false, now),
+                            BackupPocketDto(2L, "Ngân hàng", 2_000_000L, 1, false, now),
                         ),
                     categories = listOf(BackupCategoryDto(1L, "Ăn", "restaurant", 0, "EXPENSE", 0, false, now)),
                     transactions =

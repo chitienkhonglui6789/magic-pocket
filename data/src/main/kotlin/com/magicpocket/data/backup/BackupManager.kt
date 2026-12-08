@@ -13,7 +13,6 @@ import com.magicpocket.domain.model.AppError
 import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.BackupError
 import com.magicpocket.domain.model.Money
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.NoteNormalizer
 import com.magicpocket.domain.repository.PreferencesRepository
@@ -57,7 +56,6 @@ class BackupManager(
                         BackupPocketDto(
                             id = entity.id,
                             name = entity.name,
-                            kind = entity.kind,
                             initialBalance = entity.initialBalance,
                             sortOrder = entity.sortOrder,
                             isArchived = entity.isArchived,
@@ -420,7 +418,6 @@ class BackupManager(
                         PocketEntity(
                             id = dto.id,
                             name = dto.name.trim(),
-                            kind = dto.kind,
                             initialBalance = dto.initialBalance,
                             sortOrder = dto.sortOrder,
                             isArchived = dto.isArchived,
@@ -651,9 +648,6 @@ class BackupManager(
                 return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.BROKEN_REFERENCE)
             }
             if (DomainValidator.validateName(pocket.name) == null) {
-                return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.INVALID_FORMAT)
-            }
-            if (PocketKind.entries.none { it.name == pocket.kind }) {
                 return emptyMap<Long, BackupPocketDto>() to AppError.Backup(BackupError.INVALID_FORMAT)
             }
             if (pocket.initialBalance !in -maxAmount..maxAmount) {

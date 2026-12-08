@@ -74,7 +74,6 @@ import com.magicpocket.app.R
 import com.magicpocket.app.ui.components.AppHapticType
 import com.magicpocket.app.ui.components.EmptyState
 import com.magicpocket.app.ui.components.MoneyText
-import com.magicpocket.app.ui.components.PocketIcons
 import com.magicpocket.app.ui.components.asString
 import com.magicpocket.app.ui.components.rememberAppHapticPerformer
 import com.magicpocket.app.ui.theme.CardShape
@@ -83,7 +82,6 @@ import com.magicpocket.app.ui.theme.LocalSemanticColors
 import com.magicpocket.app.ui.theme.PillShape
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.Pocket
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.PocketWithBalance
 import com.magicpocket.domain.parser.MoneyFormatter
 import kotlinx.coroutines.launch
@@ -258,8 +256,8 @@ fun PocketsScreen(
     if (state.showEditorDialog) {
         PocketEditorDialog(
             editingPocket = state.editingPocket,
-            onSave = { name, kind, initialBalance ->
-                viewModel.onEvent(PocketsEvent.SavePocket(name, kind, initialBalance))
+            onSave = { name, initialBalance ->
+                viewModel.onEvent(PocketsEvent.SavePocket(name, initialBalance))
             },
             onDismiss = { viewModel.onEvent(PocketsEvent.CloseEditorDialog) },
         )
@@ -386,26 +384,19 @@ private fun ActivePocketCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        painter = painterResource(PocketIcons.drawableForPocket(item.pocket.kind)),
+                        painter = painterResource(R.drawable.ic_pocket_other),
                         contentDescription = null,
                         tint = semanticColors.accentBlue,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = item.pocket.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(PocketIcons.labelForPocketKind(item.pocket.kind)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = item.pocket.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 MoneyText(
                     money = item.balance,
@@ -565,15 +556,11 @@ private fun ArchivedPocketCard(
 @Composable
 internal fun PocketEditorDialog(
     editingPocket: Pocket?,
-    onSave: (name: String, kind: PocketKind, initialBalanceVnd: Long) -> Unit,
+    onSave: (name: String, initialBalanceVnd: Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val semanticColors = LocalSemanticColors.current
     var name by rememberSaveable(editingPocket?.id) { mutableStateOf(editingPocket?.name.orEmpty()) }
-    var kindName by rememberSaveable(editingPocket?.id) {
-        mutableStateOf((editingPocket?.kind ?: PocketKind.CASH).name)
-    }
-    val kind = PocketKind.valueOf(kindName)
     var balanceText by rememberSaveable(editingPocket?.id) {
         mutableStateOf(editingPocket?.initialBalance?.amountVnd?.toString() ?: "0")
     }
@@ -613,42 +600,6 @@ internal fun PocketEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Text(
-                    text = stringResource(R.string.pocket_kind_label),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PocketKind.entries.forEach { entry ->
-                        val isSelected = kind == entry
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { kindName = entry.name },
-                            label = { Text(stringResource(PocketIcons.labelForPocketKind(entry))) },
-                            shape = PillShape,
-                            colors =
-                                FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    labelColor = MaterialTheme.colorScheme.onSurface,
-                                    selectedContainerColor = semanticColors.accentBlueTint,
-                                    selectedLabelColor = semanticColors.accentBlue,
-                                ),
-                            border =
-                                FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isSelected,
-                                    borderColor = semanticColors.hairlineBorder,
-                                    selectedBorderColor = semanticColors.accentBlueBorder,
-                                    borderWidth = 1.dp,
-                                    selectedBorderWidth = 1.dp,
-                                ),
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-
                 val isNegativeInput = balanceText.trimStart().startsWith("-")
                 val toggleSignCd =
                     if (isNegativeInput) {
@@ -679,7 +630,7 @@ internal fun PocketEditorDialog(
                                 onDone = {
                                     val balance = validBalance
                                     if (validName && balance != null) {
-                                        onSave(name.trim(), kind, balance)
+                                        onSave(name.trim(), balance)
                                     }
                                 },
                             ),
@@ -712,7 +663,7 @@ internal fun PocketEditorDialog(
             TextButton(
                 onClick = {
                     val balance = validBalance ?: return@TextButton
-                    onSave(name.trim(), kind, balance)
+                    onSave(name.trim(), balance)
                 },
                 enabled = validName && validBalance != null,
             ) {

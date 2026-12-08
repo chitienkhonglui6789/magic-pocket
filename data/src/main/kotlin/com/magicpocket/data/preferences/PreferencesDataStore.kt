@@ -111,6 +111,7 @@ class PreferencesDataStore(
             reminderStoppedNoticePending = prefs[KEY_REMINDER_STOPPED_NOTICE_PENDING] ?: false,
             soundOnSave = prefs[KEY_SOUND_ON_SAVE] ?: false,
             hapticsEnabled = prefs[KEY_HAPTICS_ENABLED] ?: true,
+            darkModeEnabled = prefs[KEY_DARK_MODE_ENABLED] ?: false,
             lockEnabled = prefs[KEY_LOCK_ENABLED] ?: false,
             lockTimeoutSec = (prefs[KEY_LOCK_TIMEOUT_SEC] ?: DEFAULT_LOCK_TIMEOUT_SEC).coerceAtLeast(0),
             pinHash = prefs[KEY_PIN_HASH],
@@ -139,6 +140,7 @@ class PreferencesDataStore(
         prefs[KEY_REMINDER_STOPPED_NOTICE_PENDING] = value.reminderStoppedNoticePending
         prefs[KEY_SOUND_ON_SAVE] = value.soundOnSave
         prefs[KEY_HAPTICS_ENABLED] = value.hapticsEnabled
+        prefs[KEY_DARK_MODE_ENABLED] = value.darkModeEnabled
         prefs[KEY_LOCK_ENABLED] = value.lockEnabled
         prefs[KEY_LOCK_TIMEOUT_SEC] = value.lockTimeoutSec.coerceAtLeast(0)
         setOrRemove(prefs, KEY_PIN_HASH, value.pinHash)
@@ -218,6 +220,7 @@ class PreferencesDataStore(
         private val KEY_REMINDER_STOPPED_NOTICE_PENDING = booleanPreferencesKey("reminder_stopped_notice_pending")
         private val KEY_SOUND_ON_SAVE = booleanPreferencesKey("sound_on_save")
         private val KEY_HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        private val KEY_DARK_MODE_ENABLED = booleanPreferencesKey("dark_mode_enabled")
         private val KEY_LOCK_ENABLED = booleanPreferencesKey("lock_enabled")
         private val KEY_LOCK_TIMEOUT_SEC = intPreferencesKey("lock_timeout_sec")
         private val KEY_PIN_HASH = stringPreferencesKey("pin_hash")

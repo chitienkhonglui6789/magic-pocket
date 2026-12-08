@@ -31,7 +31,6 @@ data class BackupDataV2(
 data class BackupPocketDto(
     val id: Long,
     val name: String,
-    val kind: String,
     val initialBalance: Long = 0L,
     val sortOrder: Int,
     val isArchived: Boolean = false,

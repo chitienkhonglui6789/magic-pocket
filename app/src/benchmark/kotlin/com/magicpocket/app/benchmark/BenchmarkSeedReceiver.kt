@@ -7,7 +7,6 @@ import android.content.Intent
 import com.magicpocket.app.MagicPocketApplication
 import com.magicpocket.data.db.DatabaseCallback
 import com.magicpocket.data.db.entity.PocketEntity
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.time.TimeBounds
 import kotlinx.coroutines.Dispatchers
@@ -139,7 +138,6 @@ class BenchmarkSeedReceiver : BroadcastReceiver() {
         return pocketDao.insert(
             PocketEntity(
                 name = DatabaseCallback.DEFAULT_POCKET_NAME,
-                kind = PocketKind.CASH.name,
                 initialBalance = 0L,
                 sortOrder = 0,
                 isArchived = false,

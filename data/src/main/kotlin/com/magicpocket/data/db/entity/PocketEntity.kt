@@ -9,7 +9,6 @@ data class PocketEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
     val name: String,
-    val kind: String,
     @ColumnInfo(defaultValue = "0")
     val initialBalance: Long = 0L,
     val sortOrder: Int,

@@ -7,7 +7,6 @@ import com.magicpocket.data.db.entity.PocketEntity
 import com.magicpocket.data.db.entity.TransactionEntity
 import com.magicpocket.data.testutil.DataTestClock
 import com.magicpocket.domain.model.AppResult
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.TransactionType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,7 +74,6 @@ class CsvExporterTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "+Ví, \"Ngân hàng\"",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 0L,
                         sortOrder = 1,
                         isArchived = false,
@@ -179,7 +177,6 @@ class CsvExporterTest {
                     database.pocketDao().insert(
                         PocketEntity(
                             name = "${prefix}Pocket$idx",
-                            kind = PocketKind.OTHER.name,
                             initialBalance = 0L,
                             sortOrder = idx + 1,
                             isArchived = false,

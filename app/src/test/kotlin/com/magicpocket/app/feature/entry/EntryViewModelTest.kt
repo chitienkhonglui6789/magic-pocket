@@ -99,31 +99,38 @@ class EntryViewModelTest {
             assertEquals("", vm.uiState.value.rawAmount)
             assertFalse(vm.uiState.value.canSave)
 
-            // Typing "25" keeps selectedType == null and canSave == false
+            // Typing "25000" keeps selectedType == null and canSave == false
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            assertEquals("25", vm.uiState.value.rawAmount)
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
+            assertEquals("25000", vm.uiState.value.rawAmount)
             assertEquals(AmountParseResult.Valid(Money(25_000L)), vm.uiState.value.parseResult)
             assertNull(vm.uiState.value.selectedType)
             assertFalse(vm.uiState.value.canSave)
 
-            // Selecting EXPENSE after digits enables canSave and preserves "25"
+            // Selecting EXPENSE after digits enables canSave and preserves "25000"
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.SELECT_EXPENSE))
             assertEquals(TransactionType.EXPENSE, vm.uiState.value.selectedType)
-            assertEquals("25", vm.uiState.value.rawAmount)
+            assertEquals("25000", vm.uiState.value.rawAmount)
             assertTrue(vm.uiState.value.canSave)
 
             // Switching to INCOME immediately switches sign without losing digits
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.SELECT_INCOME))
             assertEquals(TransactionType.INCOME, vm.uiState.value.selectedType)
-            assertEquals("25", vm.uiState.value.rawAmount)
+            assertEquals("25000", vm.uiState.value.rawAmount)
             assertTrue(vm.uiState.value.canSave)
 
             // BACKSPACE deletes digits first, keeping selectedType until empty, then clears selectedType
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.BACKSPACE))
-            assertEquals("2", vm.uiState.value.rawAmount)
+            assertEquals("2500", vm.uiState.value.rawAmount)
             assertEquals(TransactionType.INCOME, vm.uiState.value.selectedType)
 
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.CLEAR))
+            assertEquals("", vm.uiState.value.rawAmount)
+            assertNull(vm.uiState.value.selectedType)
+
+            vm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.BACKSPACE))
             assertEquals("", vm.uiState.value.rawAmount)
             assertEquals(TransactionType.INCOME, vm.uiState.value.selectedType)
@@ -160,6 +167,7 @@ class EntryViewModelTest {
             vm.onEvent(EntryEvent.UpdateNote("Cà phê sáng"))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
             vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             assertTrue(vm.uiState.value.canSave)
 
@@ -198,6 +206,7 @@ class EntryViewModelTest {
             vm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D3))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
             vm.onEvent(EntryEvent.Save)
             runCurrent()
             assertEquals(2, txnRepo.countAll())
@@ -212,7 +221,7 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `expressionFromVnd in K mode formats millions cleanly without scientific notation`() =
+    fun `expressionFromVnd formats amounts in dong cleanly without scientific notation`() =
         runTest {
             val now = clock.nowMillis()
             txnRepo.seed(
@@ -226,7 +235,7 @@ class EntryViewModelTest {
 
             val vmMillion = createViewModel(EntryRouteArgs(editTransactionId = 1L))
             runCurrent()
-            assertEquals("1000", vmMillion.uiState.value.rawAmount)
+            assertEquals("1000000", vmMillion.uiState.value.rawAmount)
             assertFalse(
                 vmMillion.uiState.value.rawAmount
                     .contains("E", ignoreCase = true),
@@ -235,11 +244,11 @@ class EntryViewModelTest {
 
             val vmOneHalf = createViewModel(EntryRouteArgs(repeatTransactionId = 2L))
             runCurrent()
-            assertEquals("1500", vmOneHalf.uiState.value.rawAmount)
+            assertEquals("1500000", vmOneHalf.uiState.value.rawAmount)
 
             val vmBillion = createViewModel(EntryRouteArgs(editTransactionId = 3L))
             runCurrent()
-            assertEquals("1000000", vmBillion.uiState.value.rawAmount)
+            assertEquals("1000000000", vmBillion.uiState.value.rawAmount)
             assertFalse(
                 vmBillion.uiState.value.rawAmount
                     .contains("E", ignoreCase = true),
@@ -247,7 +256,7 @@ class EntryViewModelTest {
 
             val vmHalfK = createViewModel(EntryRouteArgs(editTransactionId = 4L))
             runCurrent()
-            assertEquals("0.5", vmHalfK.uiState.value.rawAmount)
+            assertEquals("500", vmHalfK.uiState.value.rawAmount)
         }
 
     @Test
@@ -279,7 +288,7 @@ class EntryViewModelTest {
             runCurrent()
             assertTrue(editVm.uiState.value.isEditMode)
             assertEquals(TransactionType.EXPENSE, editVm.uiState.value.selectedType)
-            assertEquals("60", editVm.uiState.value.rawAmount)
+            assertEquals("60000", editVm.uiState.value.rawAmount)
             assertEquals("cơm tấm", editVm.uiState.value.note)
 
             editVm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
@@ -287,6 +296,7 @@ class EntryViewModelTest {
             editVm.onEvent(EntryEvent.SelectType(TransactionType.INCOME))
             editVm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D7))
             editVm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            editVm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
             editVm.onEvent(EntryEvent.UpdateNote("hoàn tiền"))
 
             editVm.effects.test {
@@ -319,7 +329,7 @@ class EntryViewModelTest {
             runCurrent()
             assertFalse(repeatVm.uiState.value.isEditMode)
             assertEquals(TransactionType.INCOME, repeatVm.uiState.value.selectedType)
-            assertEquals("75", repeatVm.uiState.value.rawAmount)
+            assertEquals("75000", repeatVm.uiState.value.rawAmount)
             assertEquals("hoàn tiền", repeatVm.uiState.value.note)
             assertEquals(LocalDate.of(2026, 3, 18), repeatVm.uiState.value.selectedDate)
         }
@@ -330,7 +340,7 @@ class EntryViewModelTest {
             val neutralVm = createViewModel(EntryRouteArgs(amountVnd = 35_000L, pocketId = 2L, note = "dl"))
             runCurrent()
             assertNull(neutralVm.uiState.value.selectedType)
-            assertEquals("35", neutralVm.uiState.value.rawAmount)
+            assertEquals("35000", neutralVm.uiState.value.rawAmount)
             assertEquals(2L, neutralVm.uiState.value.selectedPocketId)
             assertEquals("dl", neutralVm.uiState.value.note)
             assertFalse(neutralVm.uiState.value.canSave)
@@ -338,13 +348,13 @@ class EntryViewModelTest {
             val incomeVm = createViewModel(EntryRouteArgs(type = "income", amountVnd = 500_000L))
             runCurrent()
             assertEquals(TransactionType.INCOME, incomeVm.uiState.value.selectedType)
-            assertEquals("500", incomeVm.uiState.value.rawAmount)
+            assertEquals("500000", incomeVm.uiState.value.rawAmount)
             assertTrue(incomeVm.uiState.value.canSave)
 
             val expenseVm = createViewModel(EntryRouteArgs(type = "expense", amountVnd = 25_000L))
             runCurrent()
             assertEquals(TransactionType.EXPENSE, expenseVm.uiState.value.selectedType)
-            assertEquals("25", expenseVm.uiState.value.rawAmount)
+            assertEquals("25000", expenseVm.uiState.value.rawAmount)
             assertTrue(expenseVm.uiState.value.canSave)
         }
 
@@ -437,7 +447,7 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `quickAddLockedMode hides pre-lock recentNotes and draft and saves cleanly`() =
+    fun `quickAddLockedMode hides pre-lock draft and saves cleanly`() =
         runTest {
             val now = clock.nowMillis()
             txnRepo.seed(
@@ -469,16 +479,13 @@ class EntryViewModelTest {
             runCurrent()
 
             assertTrue(vm.uiState.value.isQuickAddLockedMode)
-            assertTrue(
-                vm.uiState.value.recentNotes
-                    .isEmpty(),
-            )
             assertEquals("", vm.uiState.value.rawAmount)
             assertEquals("", vm.uiState.value.note)
 
             vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D3))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D0))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
             vm.onEvent(EntryEvent.Save)
             runCurrent()
 
@@ -488,37 +495,23 @@ class EntryViewModelTest {
             assertEquals(1, vm.uiState.value.saveSuccessNonce)
             assertEquals("−30k", vm.uiState.value.lastSavedAnimationText)
 
-            // Unlock reveals recent notes
             vm.setQuickAddLockedMode(false)
             runCurrent()
             assertFalse(vm.uiState.value.isQuickAddLockedMode)
-            assertTrue(
-                vm.uiState.value.recentNotes
-                    .contains("Private salary note"),
-            )
         }
 
     @Test
-    fun `toggleUnit switches K to D sanitizing dot and tr and persists unit`() =
+    fun `entry always uses dong input ignoring K preference and appends 000 cleanly`() =
         runTest {
+            prefsRepo.update { it.copy(unit = AmountUnit.K) }
             val vm = createViewModel()
             runCurrent()
 
-            assertEquals(AmountUnit.K, vm.uiState.value.unit)
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D1))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.DOT))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
-            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.TR))
-            assertEquals("1.5tr", vm.uiState.value.rawAmount)
-
-            vm.onEvent(EntryEvent.ToggleUnit)
-            runCurrent()
-            assertEquals(AmountUnit.D, vm.uiState.value.unit)
-            assertEquals("15", vm.uiState.value.rawAmount)
-            assertEquals(AmountUnit.D, prefsRepo.getSnapshot().unit)
-
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
             assertEquals("15000", vm.uiState.value.rawAmount)
+            assertEquals(AmountParseResult.Valid(Money(15_000L)), vm.uiState.value.parseResult)
         }
 
     @Test
@@ -658,80 +651,25 @@ class EntryViewModelTest {
         }
 
     @Test
-    fun `setQuickAddLockedMode true during async init does not leak pre-fetched recentNotes`() =
+    fun `early keypress before async init completes preserves dong amount`() =
         runTest {
-            val now = clock.nowMillis()
-            txnRepo.seed(
-                listOf(
-                    AppTestFixtures.txn(
-                        id = 5L,
-                        type = TransactionType.EXPENSE,
-                        amountVnd = 120_000L,
-                        pocketId = 1L,
-                        note = "Private salary note",
-                        occurredAtMillis = now - 60_000L,
-                    ),
-                ),
-            )
-            val gatedNotesRepo = GatedGetAllNotesTransactionRepository(txnRepo)
-            val vm = createViewModel(lockedMode = false, transactionRepo = gatedNotesRepo)
-            runCurrent()
-            gatedNotesRepo.notesStarted.await()
-
-            // User locks app while async init is in-flight after fetching notes
-            vm.setQuickAddLockedMode(true)
-            assertTrue(vm.uiState.value.isQuickAddLockedMode)
-            assertTrue(
-                vm.uiState.value.recentNotes
-                    .isEmpty(),
-            )
-
-            gatedNotesRepo.allowNotesReturn.complete(Unit)
-            runCurrent()
-
-            assertTrue(vm.uiState.value.isQuickAddLockedMode)
-            assertTrue(
-                "Locked quick-add must not display pre-lock recentNotes: ${vm.uiState.value.recentNotes}",
-                vm.uiState.value.recentNotes
-                    .isEmpty(),
-            )
-        }
-
-    @Test
-    fun `early keypress before async init completes still applies persisted D unit preference`() =
-        runTest {
-            prefsRepo.update { it.copy(unit = AmountUnit.D) }
+            prefsRepo.update { it.copy(unit = AmountUnit.K) }
             val gatedPrefs = GatedGetSnapshotPreferencesRepository(prefsRepo)
             val vm = createViewModel(preferencesRepo = gatedPrefs)
             runCurrent()
             gatedPrefs.snapshotStarted.await()
 
-            // User types "25" before initializeInputsAndNotes finishes
+            // User types "25000" before initializeInputsAndNotes finishes
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D2))
             vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D5))
+            vm.onEvent(EntryEvent.OnKeypadToken(KeypadToken.D000))
             vm.onEvent(EntryEvent.SelectType(TransactionType.EXPENSE))
 
             gatedPrefs.allowSnapshotReturn.complete(Unit)
             runCurrent()
 
-            assertEquals(AmountUnit.D, vm.uiState.value.unit)
-            assertEquals(AmountParseResult.Valid(Money(25L)), vm.uiState.value.parseResult)
+            assertEquals(AmountParseResult.Valid(Money(25_000L)), vm.uiState.value.parseResult)
         }
-
-    private class GatedGetAllNotesTransactionRepository(
-        private val delegate: TransactionRepository,
-    ) : TransactionRepository by delegate {
-        val notesStarted = CompletableDeferred<Unit>()
-        val allowNotesReturn = CompletableDeferred<Unit>()
-
-        override suspend fun getAllNotes(limit: Int): List<String> {
-            if (!notesStarted.isCompleted) {
-                notesStarted.complete(Unit)
-            }
-            allowNotesReturn.await()
-            return delegate.getAllNotes(limit)
-        }
-    }
 
     private class GatedGetSnapshotPreferencesRepository(
         private val delegate: PreferencesRepository,

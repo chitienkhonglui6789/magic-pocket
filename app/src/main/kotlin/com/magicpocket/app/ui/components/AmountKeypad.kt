@@ -40,14 +40,12 @@ import com.magicpocket.app.ui.theme.CtaShape
 import com.magicpocket.app.ui.theme.KeypadDigitTextStyle
 import com.magicpocket.app.ui.theme.KeypadKeyShape
 import com.magicpocket.app.ui.theme.LocalSemanticColors
-import com.magicpocket.domain.model.AmountUnit
 import com.magicpocket.domain.model.TransactionType
 import com.magicpocket.domain.parser.KeypadToken
 
 @Composable
 fun AmountKeypad(
     selectedType: TransactionType?,
-    unit: AmountUnit,
     saveEnabled: Boolean,
     isSaving: Boolean,
     onToken: (KeypadToken) -> Unit,
@@ -187,53 +185,27 @@ fun AmountKeypad(
                 )
             }
 
-            // Row 4: (tr / 000) 0 . C
+            // Row 4: 000 0 C
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                when (unit) {
-                    AmountUnit.K -> {
-                        SecondaryKey(
-                            label = stringResource(R.string.key_tr),
-                            speechDescription = stringResource(R.string.cd_key_tr),
-                            enabled = true,
-                            contentColor = semanticColors.accentBlue,
-                            onClick = {
-                                haptic.perform(AppHapticType.KEY_TAP)
-                                onToken(KeypadToken.TR)
-                            },
-                        )
-                    }
-
-                    AmountUnit.D -> {
-                        SecondaryKey(
-                            label = stringResource(R.string.key_000),
-                            speechDescription = stringResource(R.string.cd_key_000),
-                            enabled = true,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            onClick = {
-                                haptic.perform(AppHapticType.KEY_TAP)
-                                onToken(KeypadToken.D000)
-                            },
-                        )
-                    }
-                }
+                SecondaryKey(
+                    label = stringResource(R.string.key_000),
+                    speechDescription = stringResource(R.string.cd_key_000),
+                    enabled = true,
+                    contentColor = semanticColors.accentBlue,
+                    onClick = {
+                        haptic.perform(AppHapticType.KEY_TAP)
+                        onToken(KeypadToken.D000)
+                    },
+                )
                 DigitKey(
                     label = stringResource(R.string.key_0),
+                    weight = 2f,
                     onClick = {
                         haptic.perform(AppHapticType.KEY_TAP)
                         onToken(KeypadToken.D0)
-                    },
-                )
-                SecondaryKey(
-                    label = stringResource(R.string.key_dot),
-                    speechDescription = stringResource(R.string.cd_key_dot),
-                    enabled = unit == AmountUnit.K,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    onClick = {
-                        haptic.perform(AppHapticType.KEY_TAP)
-                        onToken(KeypadToken.DOT)
                     },
                 )
                 SecondaryKey(
@@ -266,6 +238,7 @@ fun AmountKeypad(
 private fun RowScope.DigitKey(
     label: String,
     onClick: () -> Unit,
+    weight: Float = 1f,
     speechDescription: String = label,
 ) {
     val semanticColors = LocalSemanticColors.current
@@ -277,7 +250,7 @@ private fun RowScope.DigitKey(
         border = BorderStroke(1.dp, semanticColors.hairlineBorder),
         modifier =
             Modifier
-                .weight(1f)
+                .weight(weight)
                 .defaultMinSize(minHeight = 52.dp)
                 .semantics { contentDescription = speechDescription },
     ) {

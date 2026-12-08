@@ -12,7 +12,6 @@ import com.magicpocket.domain.model.AppResult
 import com.magicpocket.domain.model.ConflictError
 import com.magicpocket.domain.model.Money
 import com.magicpocket.domain.model.Pocket
-import com.magicpocket.domain.model.PocketKind
 import com.magicpocket.domain.model.PocketMonthlySummary
 import com.magicpocket.domain.model.Transaction
 import com.magicpocket.domain.model.TransactionFilter
@@ -59,7 +58,6 @@ class MagicPocketDatabaseTest {
             val pockets = pocketRepo.observeAllWithBalances().first()
             assertEquals(1, pockets.size)
             assertEquals("Tiền mặt", pockets[0].pocket.name)
-            assertEquals(PocketKind.CASH, pockets[0].pocket.kind)
             assertEquals(Money.ZERO, pockets[0].balance)
 
             val tableNames = mutableSetOf<String>()
@@ -83,7 +81,6 @@ class MagicPocketDatabaseTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Ngân hàng",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 5_000_000L,
                         sortOrder = 1,
                         isArchived = false,
@@ -142,7 +139,6 @@ class MagicPocketDatabaseTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Ngân hàng",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 0L,
                         sortOrder = 1,
                         isArchived = false,
@@ -372,7 +368,6 @@ class MagicPocketDatabaseTest {
                         Pocket(
                             id = 0L,
                             name = "Ngân hàng",
-                            kind = PocketKind.BANK,
                             initialBalance = Money.ZERO,
                             sortOrder = 1,
                             isArchived = false,
@@ -415,7 +410,6 @@ class MagicPocketDatabaseTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Ngân hàng",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 2_000_000L,
                         sortOrder = 1,
                         isArchived = false,
@@ -426,7 +420,6 @@ class MagicPocketDatabaseTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Ví cũ",
-                        kind = PocketKind.EWALLET.name,
                         initialBalance = 300_000L,
                         sortOrder = 2,
                         isArchived = true,
@@ -437,7 +430,6 @@ class MagicPocketDatabaseTest {
                 database.pocketDao().insert(
                     PocketEntity(
                         name = "Tiết kiệm",
-                        kind = PocketKind.BANK.name,
                         initialBalance = 750_000L,
                         sortOrder = 3,
                         isArchived = false,

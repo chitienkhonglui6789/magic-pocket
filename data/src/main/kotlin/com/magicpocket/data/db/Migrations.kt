@@ -56,3 +56,35 @@ val MIGRATION_1_2 =
                 "DROP TABLE IF EXISTS day_mark",
             )
     }
+
+val MIGRATION_2_3 =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            STATEMENTS.forEach(db::execSQL)
+        }
+
+        override fun migrate(connection: SQLiteConnection) {
+            STATEMENTS.forEach { sql -> connection.execSQL(sql) }
+        }
+
+        private val STATEMENTS =
+            listOf(
+                """
+                CREATE TABLE IF NOT EXISTS pocket_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    name TEXT NOT NULL,
+                    initialBalance INTEGER NOT NULL DEFAULT 0,
+                    sortOrder INTEGER NOT NULL,
+                    isArchived INTEGER NOT NULL DEFAULT 0,
+                    createdAt INTEGER NOT NULL
+                )
+                """.trimIndent(),
+                """
+                INSERT INTO pocket_new (id, name, initialBalance, sortOrder, isArchived, createdAt)
+                SELECT id, name, initialBalance, sortOrder, isArchived, createdAt
+                FROM pocket
+                """.trimIndent(),
+                "DROP TABLE pocket",
+                "ALTER TABLE pocket_new RENAME TO pocket",
+            )
+    }
